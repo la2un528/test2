@@ -23,11 +23,7 @@
               500: '#f97316',
               600: '#ea580c',
               700: '#c2410c',
-            },
-          },
-          boxShadow: {
-            'app-card': '0 4px 20px -2px rgba(24, 24, 27, 0.05), 0 1px 4px -1px rgba(24, 24, 27, 0.03)',
-            'float-bar': '0 -6px 24px -4px rgba(15, 23, 42, 0.08)',
+            }
           }
         }
       }
@@ -35,9 +31,18 @@
   </script>
   <style>
     body {
-      background-color: #f8f7f4;
-      color: #1e293b;
+      background-color: #f4f5f7;
+      color: #111827;
       -webkit-tap-highlight-color: transparent;
+    }
+    .app-shell {
+      max-width: 480px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      background-color: #f8f9fb;
+      box-shadow: 0 0 40px rgba(15, 23, 42, 0.08);
+      position: relative;
+      padding-bottom: 88px;
     }
     .no-scrollbar::-webkit-scrollbar {
       display: none;
@@ -46,1576 +51,1251 @@
       -ms-overflow-style: none;
       scrollbar-width: none;
     }
-    @keyframes fadeSlideUp {
-      from {
-        opacity: 0;
-        transform: translateY(8px);
-      }
-      to {
-        opacity: 1;
-        transform: translateY(0);
-      }
-    }
-    .animate-fade-up {
-      animation: fadeSlideUp 0.2s ease-out forwards;
-    }
   </style>
 </head>
-<body class="min-h-screen flex flex-col items-center selection:bg-brand-100 selection:text-brand-700">
-  <!-- 모바일 앱 컨테이너 -->
-  <div id="app" class="w-full max-w-md min-h-screen bg-[#faf9f6] flex flex-col relative shadow-2xl sm:my-4 sm:min-h-[calc(100vh-2rem)] sm:rounded-[32px] sm:border sm:border-stone-200/80 overflow-hidden">
+<body>
+  <div id="app" class="app-shell flex flex-col"></div>
 
-    <!-- 1. 상단 고정 헤더 -->
-    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-stone-100 px-4 pt-3.5 pb-3">
-      <div class="flex items-center justify-between gap-2">
-        <div class="min-w-0">
-          <div class="flex items-center gap-1.5">
-            <span class="text-lg leading-none" aria-hidden="true">🏡</span>
-            <h1 class="text-base sm:text-lg font-bold tracking-tight text-stone-900 truncate">
-              하루로그 &amp; 스마트 가계부
-            </h1>
-          </div>
-          <div class="flex items-center gap-1.5 mt-0.5 flex-wrap">
-            <p id="today-date-label" class="text-xs text-stone-500 font-medium"></p>
-            <span id="room-code-badge" class="text-[10px] font-bold bg-stone-100 text-stone-600 px-2 py-0.5 rounded-full">
-              방: 기본가족
-            </span>
-          </div>
-        </div>
+  <script>
+    const BASE_STORAGE_PREFIX = 'harulog_budget_v1_';
+    const DEFAULT_ROOM_CODE = 'FAMILY-HOME';
 
-        <!-- 현재 선택된 가족 멤버 뱃지 & 전환/관리 모달 버튼 -->
-        <button
-          id="open-member-modal-btn"
-          type="button"
-          class="flex items-center gap-1.5 bg-stone-100 hover:bg-brand-50 active:scale-[0.98] border border-stone-200/80 hover:border-brand-200 rounded-full pl-1.5 pr-2.5 py-1 transition-all shrink-0 cursor-pointer"
-          aria-label="가족 구성원 전환 및 방 코드 관리"
-        >
-          <span id="active-member-avatar" class="w-6 h-6 rounded-full flex items-center justify-center text-sm bg-brand-100">👩</span>
-          <span id="active-member-name" class="text-xs font-semibold text-stone-800">엄마</span>
-          <svg class="w-3.5 h-3.5 text-stone-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-          </svg>
-        </button>
-      </div>
-    </header>
+    const MOOD_OPTIONS = [
+      { id: 'happy', label: '행복해요', emoji: '😊', badgeClass: 'bg-amber-100 text-amber-800 border-amber-200' },
+      { id: 'calm', label: '차분해요', emoji: '🌿', badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+      { id: 'energetic', label: '활기차요', emoji: '⚡', badgeClass: 'bg-orange-100 text-orange-800 border-orange-200' },
+      { id: 'tired', label: '피곤해요', emoji: '😴', badgeClass: 'bg-slate-200 text-slate-700 border-slate-300' },
+      { id: 'grateful', label: '감사해요', emoji: '💛', badgeClass: 'bg-yellow-100 text-yellow-800 border-yellow-200' },
+    ];
 
-    <!-- 토스트 알림 배너 (alert 대체용) -->
-    <div id="toast-banner" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 max-w-xs w-[90%] bg-stone-900 text-white text-xs font-medium px-4 py-2.5 rounded-2xl shadow-lg flex items-center justify-between gap-2 animate-fade-up">
-      <span id="toast-message">알림 메시지</span>
-      <button id="toast-close-btn" type="button" class="text-stone-400 hover:text-white text-xs font-bold px-1 cursor-pointer">✕</button>
-    </div>
+    const EXPENSE_CATEGORIES = [
+      { id: 'food', label: '식비/외식', emoji: '🥗', color: '#f97316' },
+      { id: 'groceries', label: '장보기/생활', emoji: '🛒', color: '#10b981' },
+      { id: 'transport', label: '교통/주유', emoji: '🚗', color: '#3b82f6' },
+      { id: 'housing', label: '공과금/주거', emoji: '🏠', color: '#8b5cf6' },
+      { id: 'culture', label: '문화/여가/도서', emoji: '📚', color: '#ec4899' },
+      { id: 'health', label: '건강/운동', emoji: '🏊', color: '#06b6d4' },
+    ];
 
-    <!-- 2. 메인 콘텐츠 영역 -->
-    <main id="main-content" class="flex-1 overflow-y-auto px-4 pt-4 pb-24 space-y-4 no-scrollbar">
+    const INCOME_CATEGORIES = [
+      { id: 'salary', label: '급여/정기수입', emoji: '💼' },
+      { id: 'bonus', label: '상여/부수입', emoji: '🎁' },
+      { id: 'allowance', label: '용돈/기타수입', emoji: '✨' },
+    ];
 
-      <!-- ==================== TAB 1: 하루로그 ==================== -->
-      <section id="tab-harulog" class="space-y-4 animate-fade-up">
-        <!-- 오늘의 한 줄 기록 작성 카드 -->
-        <div class="bg-white rounded-3xl p-4 shadow-app-card border border-stone-100">
-          <div class="flex items-center justify-between mb-2.5">
-            <div class="flex items-center gap-2">
-              <span id="log-form-avatar" class="w-7 h-7 rounded-full bg-brand-100 flex items-center justify-center text-sm">👩</span>
-              <div>
-                <p class="text-xs font-bold text-stone-800">
-                  <span id="log-form-author" class="text-brand-600">엄마</span>의 하루로그
-                </p>
-                <p class="text-[11px] text-stone-400">오늘의 기분과 한 줄 기록을 남겨보세요</p>
+    const MEMBER_COLORS = [
+      'bg-orange-500',
+      'bg-emerald-600',
+      'bg-sky-600',
+      'bg-violet-600',
+      'bg-rose-500',
+      'bg-teal-600',
+    ];
+
+    function getTodayISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function getCurrentMonthPrefix() {
+      return getTodayISO().slice(0, 7);
+    }
+
+    function formatDisplayDate(isoDate) {
+      if (!isoDate) return '';
+      const parts = isoDate.split('-');
+      if (parts.length !== 3) return isoDate;
+      const dateObj = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+      const w = weekdays[dateObj.getDay()] || '';
+      return `${Number(parts[1])}월 ${Number(parts[2])}일 (${w})`;
+    }
+
+    function formatKRW(amount) {
+      const num = Number(amount) || 0;
+      return `${num.toLocaleString('ko-KR')}원`;
+    }
+
+    function createSampleData() {
+      const today = getTodayISO();
+      const monthPrefix = today.slice(0, 7);
+      const day1 = `${monthPrefix}-01`;
+      const day2 = `${monthPrefix}-02`;
+
+      return {
+        monthlyBudget: 2800000,
+        members: [
+          { id: 'm-mom', name: '엄마', role: '가족 멤버', color: 'bg-orange-500' },
+          { id: 'm-dad', name: '아빠', role: '가족 멤버', color: 'bg-sky-600' },
+          { id: 'm-first', name: '첫째', role: '가족 멤버', color: 'bg-emerald-600' },
+          { id: 'm-second', name: '둘째', role: '가족 멤버', color: 'bg-violet-600' },
+        ],
+        logs: [
+          {
+            id: 'log-1',
+            memberId: 'm-dad',
+            date: today,
+            mood: 'energetic',
+            content: '아침 수영을 마치고 상쾌하게 하루를 시작했어요. 오늘 저녁엔 온 가족이 같이 식사해요!',
+            comments: [
+              { id: 'c-1', memberId: 'm-mom', text: '오늘 저녁 메뉴 기대할게요!', createdAt: '오전 08:20' },
+            ],
+          },
+          {
+            id: 'log-2',
+            memberId: 'm-mom',
+            date: day2,
+            mood: 'calm',
+            content: '올리브오일과 채소 위주로 식단을 정리하고 밀리의 서재에서 책 한 챕터를 읽었어요.',
+            comments: [],
+          },
+          {
+            id: 'log-3',
+            memberId: 'm-first',
+            date: day1,
+            mood: 'happy',
+            content: '이번 달 목표 계획을 세우고 가족 가계부도 함께 점검했습니다.',
+            comments: [
+              { id: 'c-2', memberId: 'm-dad', text: '꾸준히 기록하는 모습 멋져요!', createdAt: '어제' },
+            ],
+          },
+        ],
+        transactions: [
+          {
+            id: 'tx-1',
+            type: 'income',
+            amount: 4200000,
+            category: 'salary',
+            title: '월 급여 입금',
+            memberId: 'm-dad',
+            date: day1,
+          },
+          {
+            id: 'tx-2',
+            type: 'expense',
+            amount: 148000,
+            category: 'groceries',
+            title: '신선 채소·과일·올리브오일 장보기',
+            memberId: 'm-mom',
+            date: day1,
+          },
+          {
+            id: 'tx-3',
+            type: 'expense',
+            amount: 64000,
+            category: 'food',
+            title: '가족 점심 외식',
+            memberId: 'm-dad',
+            date: day2,
+          },
+          {
+            id: 'tx-4',
+            type: 'expense',
+            amount: 52000,
+            category: 'transport',
+            title: '주말 드라이브 주유',
+            memberId: 'm-dad',
+            date: today,
+          },
+        ],
+      };
+    }
+
+    function sanitizeRoomCode(raw) {
+      const cleaned = String(raw || '')
+        .toUpperCase()
+        .replace(/[^A-Z0-9_-]/g, '')
+        .slice(0, 24);
+      return cleaned || DEFAULT_ROOM_CODE;
+    }
+
+    function getStorageKeyForRoom(roomCode) {
+      return `${BASE_STORAGE_PREFIX}${sanitizeRoomCode(roomCode)}`;
+    }
+
+    function loadActiveRoomCode() {
+      try {
+        const saved = localStorage.getItem(`${BASE_STORAGE_PREFIX}active_room`);
+        return sanitizeRoomCode(saved || DEFAULT_ROOM_CODE);
+      } catch (e) {
+        return DEFAULT_ROOM_CODE;
+      }
+    }
+
+    function saveActiveRoomCode(roomCode) {
+      try {
+        localStorage.setItem(`${BASE_STORAGE_PREFIX}active_room`, sanitizeRoomCode(roomCode));
+      } catch (e) {}
+    }
+
+    function loadRoomState(roomCode) {
+      const key = getStorageKeyForRoom(roomCode);
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) {
+          const initial = createSampleData();
+          localStorage.setItem(key, JSON.stringify(initial));
+          return initial;
+        }
+        const parsed = JSON.parse(raw);
+        const fallback = createSampleData();
+        return {
+          monthlyBudget: Number(parsed.monthlyBudget) > 0 ? Number(parsed.monthlyBudget) : fallback.monthlyBudget,
+          members: Array.isArray(parsed.members) && parsed.members.length > 0 ? parsed.members : fallback.members,
+          logs: Array.isArray(parsed.logs) ? parsed.logs : [],
+          transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+        };
+      } catch (e) {
+        return createSampleData();
+      }
+    }
+
+    function persistRoomState(roomCode, state) {
+      try {
+        localStorage.setItem(getStorageKeyForRoom(roomCode), JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    const appState = {
+      roomCode: loadActiveRoomCode(),
+      data: null,
+      currentMemberId: '',
+      activeTab: 'log', // 'log' | 'budget' | 'report'
+      memberModalOpen: false,
+      roomInputDraft: '',
+      newMemberName: '',
+      newMemberRole: '가족 멤버',
+      logDateFilter: '',
+      logMemberFilter: 'all',
+      logMood: 'happy',
+      logContent: '',
+      commentDrafts: {},
+      txType: 'expense',
+      txAmount: '',
+      txCategory: 'food',
+      txTitle: '',
+      txDate: getTodayISO(),
+      txFilterType: 'all',
+      budgetDraft: '',
+      toastMessage: '',
+    };
+
+    function initApp() {
+      appState.data = loadRoomState(appState.roomCode);
+      appState.currentMemberId = appState.data.members[0]?.id || '';
+      appState.roomInputDraft = appState.roomCode;
+      appState.budgetDraft = String(appState.data.monthlyBudget);
+      render();
+    }
+
+    function showToast(msg) {
+      appState.toastMessage = msg;
+      render();
+      clearTimeout(window.__harulogToastTimer);
+      window.__harulogToastTimer = setTimeout(() => {
+        appState.toastMessage = '';
+        render();
+      }, 2400);
+    }
+
+    function saveAndSync() {
+      persistRoomState(appState.roomCode, appState.data);
+      if (!appState.data.members.some((m) => m.id === appState.currentMemberId)) {
+        appState.currentMemberId = appState.data.members[0]?.id || '';
+      }
+    }
+
+    function getMemberById(id) {
+      return (
+        appState.data.members.find((m) => m.id === id) || {
+          id: 'unknown',
+          name: '가족',
+          role: '가족 멤버',
+          color: 'bg-slate-500',
+        }
+      );
+    }
+
+    function getMoodById(id) {
+      return MOOD_OPTIONS.find((m) => m.id === id) || MOOD_OPTIONS[0];
+    }
+
+    function getCategoryInfo(type, categoryId) {
+      const list = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+      return list.find((c) => c.id === categoryId) || list[0];
+    }
+
+    function escapeHTML(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function renderHeader() {
+      const activeMember = getMemberById(appState.currentMemberId);
+      const todayLabel = formatDisplayDate(getTodayISO());
+
+      return `
+        <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/80 px-4 py-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-brand-500 text-white text-xs font-bold">H</span>
+                <h1 class="text-base font-bold text-slate-900 truncate">하루로그 &amp; 스마트 가계부</h1>
               </div>
+              <p class="text-xs text-slate-500 mt-0.5 truncate">${escapeHTML(todayLabel)} · 방 <span class="font-semibold text-slate-700">${escapeHTML(appState.roomCode)}</span></p>
             </div>
-            <input
-              id="log-date-input"
-              type="date"
-              class="text-xs bg-stone-50 border border-stone-200 rounded-xl px-2.5 py-1.5 text-stone-700 font-medium focus:outline-none focus:border-brand-500"
-            />
-          </div>
-
-          <!-- 기분/컨디션 태그 선택 -->
-          <div class="mb-3">
-            <span class="block text-[11px] font-semibold text-stone-500 mb-1.5">오늘 기분 · 컨디션</span>
-            <div id="mood-selector" class="flex flex-wrap gap-1.5"></div>
-          </div>
-
-          <!-- 한 줄 기록 입력 -->
-          <textarea
-            id="log-content-input"
-            rows="2"
-            placeholder="예: 저녁에 가족 다 같이 따뜻한 국수 먹고 산책한 행복한 날!"
-            class="w-full text-sm bg-stone-50 border border-stone-200 rounded-2xl p-3 text-stone-800 placeholder:text-stone-400 focus:outline-none focus:bg-white focus:border-brand-500 resize-none transition"
-          ></textarea>
-
-          <div class="mt-2.5 flex items-center justify-between gap-2">
-            <span class="text-[11px] text-stone-400">가족 한마디/응원 댓글을 남길 수 있어요</span>
             <button
-              id="add-log-btn"
               type="button"
-              class="bg-brand-600 hover:bg-brand-700 active:scale-[0.98] text-white text-xs font-semibold px-4 py-2.5 rounded-2xl shadow-sm transition cursor-pointer"
+              data-action="open-member-modal"
+              class="shrink-0 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 active:scale-[0.98] transition text-xs font-semibold text-slate-800 border border-slate-200"
             >
-              로그 남기기
+              <span class="w-5 h-5 rounded-full ${escapeHTML(activeMember.color)} text-white inline-flex items-center justify-center text-[11px] font-bold">
+                ${escapeHTML(activeMember.name.slice(0, 1))}
+              </span>
+              <span>${escapeHTML(activeMember.name)}</span>
+              <span class="text-slate-400">▾</span>
             </button>
           </div>
-        </div>
+        </header>
+      `;
+    }
 
-        <!-- 날짜 & 멤버 필터링 카드 -->
-        <div class="bg-white/90 rounded-2xl p-3 border border-stone-100 shadow-sm space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-bold text-stone-700">가족 피드 모아보기</span>
-            <div class="flex items-center gap-1.5">
+    function renderLogTab() {
+      const filteredLogs = appState.data.logs.filter((item) => {
+        if (appState.logDateFilter && item.date !== appState.logDateFilter) return false;
+        if (appState.logMemberFilter !== 'all' && item.memberId !== appState.logMemberFilter) return false;
+        return true;
+      });
+
+      const moodButtonsHTML = MOOD_OPTIONS.map((m) => {
+        const selected = appState.logMood === m.id;
+        return `
+          <button
+            type="button"
+            data-action="select-mood"
+            data-mood="${m.id}"
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium border transition ${
+              selected
+                ? 'bg-brand-500 text-white border-brand-500 shadow-sm'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+            }"
+          >
+            <span>${m.emoji}</span>
+            <span>${m.label}</span>
+          </button>
+        `;
+      }).join('');
+
+      const memberFilterOptions = [
+        `<option value="all" ${appState.logMemberFilter === 'all' ? 'selected' : ''}>전체 가족</option>`,
+        ...appState.data.members.map(
+          (m) => `<option value="${escapeHTML(m.id)}" ${appState.logMemberFilter === m.id ? 'selected' : ''}>${escapeHTML(m.name)}</option>`
+        ),
+      ].join('');
+
+      const feedCardsHTML =
+        filteredLogs.length === 0
+          ? `
+            <div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center">
+              <p class="text-2xl mb-2">📝</p>
+              <p class="text-sm font-semibold text-slate-800">조건에 맞는 하루로그가 없어요</p>
+              <p class="text-xs text-slate-500 mt-1">필터를 초기화하거나 오늘의 첫 기록을 남겨보세요.</p>
+            </div>
+          `
+          : filteredLogs
+              .map((log) => {
+                const author = getMemberById(log.memberId);
+                const mood = getMoodById(log.mood);
+                const draftText = appState.commentDrafts[log.id] || '';
+                const commentsHTML = (log.comments || [])
+                  .map((c) => {
+                    const commenter = getMemberById(c.memberId);
+                    return `
+                      <div class="flex items-start gap-2 bg-slate-50 rounded-xl px-3 py-2 text-xs">
+                        <span class="font-semibold text-slate-800 shrink-0">${escapeHTML(commenter.name)}:</span>
+                        <span class="text-slate-700 flex-1 break-words">${escapeHTML(c.text)}</span>
+                        <span class="text-[11px] text-slate-400 shrink-0">${escapeHTML(c.createdAt || '')}</span>
+                      </div>
+                    `;
+                  })
+                  .join('');
+
+                return `
+                  <article class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-8 h-8 rounded-full ${escapeHTML(author.color)} text-white inline-flex items-center justify-center text-xs font-bold shrink-0">
+                          ${escapeHTML(author.name.slice(0, 1))}
+                        </span>
+                        <div class="min-w-0">
+                          <div class="flex items-center gap-1.5">
+                            <span class="text-sm font-bold text-slate-900 truncate">${escapeHTML(author.name)}</span>
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${mood.badgeClass}">
+                              ${mood.emoji} ${mood.label}
+                            </span>
+                          </div>
+                          <p class="text-[11px] text-slate-500">${escapeHTML(formatDisplayDate(log.date))}</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        data-action="delete-log"
+                        data-id="${escapeHTML(log.id)}"
+                        class="text-xs text-slate-400 hover:text-rose-600 px-2 py-1 rounded-lg transition"
+                        title="기록 삭제"
+                      >
+                        삭제
+                      </button>
+                    </div>
+
+                    <p class="text-sm text-slate-800 leading-relaxed whitespace-pre-line break-words">${escapeHTML(log.content)}</p>
+
+                    ${commentsHTML ? `<div class="space-y-1.5 pt-1">${commentsHTML}</div>` : ''}
+
+                    <form data-form="add-comment" data-log-id="${escapeHTML(log.id)}" class="flex items-center gap-2 pt-1">
+                      <input
+                        type="text"
+                        data-comment-input="${escapeHTML(log.id)}"
+                        value="${escapeHTML(draftText)}"
+                        placeholder="가족에게 따뜻한 한마디 남기기..."
+                        class="flex-1 text-xs bg-slate-100 focus:bg-white border border-slate-200 focus:border-brand-500 rounded-xl px-3 py-2 outline-none transition"
+                      />
+                      <button
+                        type="submit"
+                        class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shrink-0 transition"
+                      >
+                        등록
+                      </button>
+                    </form>
+                  </article>
+                `;
+              })
+              .join('');
+
+      return `
+        <section class="p-4 space-y-4">
+          <form data-form="create-log" class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-slate-900">오늘의 한 줄 기록</h2>
+              <span class="text-xs text-slate-500">작성자: <strong class="text-slate-800">${escapeHTML(getMemberById(appState.currentMemberId).name)}</strong></span>
+            </div>
+            <div class="flex flex-wrap gap-1.5">${moodButtonsHTML}</div>
+            <textarea
+              name="logContent"
+              rows="3"
+              placeholder="오늘 있었던 일이나 감사한 순간을 짧게 남겨보세요."
+              class="w-full text-sm bg-slate-50 focus:bg-white border border-slate-200 focus:border-brand-500 rounded-xl p-3 outline-none resize-none transition"
+            >${escapeHTML(appState.logContent)}</textarea>
+            <div class="flex justify-end">
+              <button
+                type="submit"
+                class="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 active:scale-[0.99] text-white text-xs font-bold shadow-xs transition"
+              >
+                하루로그 남기기
+              </button>
+            </div>
+          </form>
+
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-3 flex flex-wrap items-center gap-2">
+            <input
+              type="date"
+              data-filter="log-date"
+              value="${escapeHTML(appState.logDateFilter)}"
+              class="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 outline-none"
+            />
+            <select
+              data-filter="log-member"
+              class="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 outline-none"
+            >
+              ${memberFilterOptions}
+            </select>
+            ${
+              appState.logDateFilter || appState.logMemberFilter !== 'all'
+                ? `<button type="button" data-action="reset-log-filters" class="ml-auto text-xs font-semibold text-brand-600 hover:underline">필터 초기화</button>`
+                : ''
+            }
+          </div>
+
+          <div class="space-y-3">${feedCardsHTML}</div>
+        </section>
+      `;
+    }
+
+    function renderBudgetTab() {
+      const monthPrefix = getCurrentMonthPrefix();
+      const monthTxs = appState.data.transactions.filter((t) => String(t.date || '').startsWith(monthPrefix));
+
+      const totalIncome = monthTxs
+        .filter((t) => t.type === 'income')
+        .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+
+      const totalExpense = monthTxs
+        .filter((t) => t.type === 'expense')
+        .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+
+      const netBalance = totalIncome - totalExpense;
+      const budget = Number(appState.data.monthlyBudget) || 1;
+      const usagePercent = Math.min(100, Math.round((totalExpense / budget) * 100));
+
+      const categoryTotals = EXPENSE_CATEGORIES.map((cat) => {
+        const sum = monthTxs
+          .filter((t) => t.type === 'expense' && t.category === cat.id)
+          .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+        const ratio = totalExpense > 0 ? Math.round((sum / totalExpense) * 100) : 0;
+        return { ...cat, sum, ratio };
+      }).filter((c) => c.sum > 0);
+
+      const categoryBreakdownHTML =
+        categoryTotals.length === 0
+          ? `<p class="text-xs text-slate-400 py-2">이번 달 지출 내역이 아직 없습니다.</p>`
+          : categoryTotals
+              .map(
+                (c) => `
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="font-medium text-slate-700">${c.emoji} ${c.label} <span class="text-slate-400">(${c.ratio}%)</span></span>
+                    <span class="font-semibold text-slate-900">${formatKRW(c.sum)}</span>
+                  </div>
+                  <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div class="h-full rounded-full" style="width: ${c.ratio}%; background-color: ${c.color};"></div>
+                  </div>
+                </div>
+              `
+              )
+              .join('');
+
+      const activeCategoryList = appState.txType === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+      const categoryOptionsHTML = activeCategoryList
+        .map(
+          (c) =>
+            `<option value="${c.id}" ${appState.txCategory === c.id ? 'selected' : ''}>${c.emoji} ${c.label}</option>`
+        )
+        .join('');
+
+      const filteredTxs = appState.data.transactions.filter((t) => {
+        if (appState.txFilterType !== 'all' && t.type !== appState.txFilterType) return false;
+        return true;
+      });
+
+      const txListHTML =
+        filteredTxs.length === 0
+          ? `<p class="text-xs text-slate-400 text-center py-6">표시할 거래 내역이 없습니다.</p>`
+          : filteredTxs
+              .map((t) => {
+                const isIncome = t.type === 'income';
+                const cat = getCategoryInfo(t.type, t.category);
+                const member = getMemberById(t.memberId);
+                return `
+                  <div class="flex items-center justify-between gap-3 py-3 border-b border-slate-100 last:border-b-0">
+                    <div class="flex items-center gap-3 min-w-0">
+                      <span class="w-9 h-9 rounded-xl ${isIncome ? 'bg-emerald-50 text-emerald-700' : 'bg-orange-50 text-orange-700'} inline-flex items-center justify-center text-base shrink-0">
+                        ${cat.emoji}
+                      </span>
+                      <div class="min-w-0">
+                        <p class="text-sm font-semibold text-slate-900 truncate">${escapeHTML(t.title)}</p>
+                        <p class="text-[11px] text-slate-500 truncate">${escapeHTML(formatDisplayDate(t.date))} · ${escapeHTML(cat.label)} · ${escapeHTML(member.name)}</p>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                      <span class="text-sm font-bold ${isIncome ? 'text-emerald-600' : 'text-rose-600'}">
+                        ${isIncome ? '+' : '-'}${formatKRW(t.amount)}
+                      </span>
+                      <button
+                        type="button"
+                        data-action="delete-tx"
+                        data-id="${escapeHTML(t.id)}"
+                        class="text-xs text-slate-400 hover:text-rose-600 px-1.5 py-1"
+                        title="내역 삭제"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                `;
+              })
+              .join('');
+
+      return `
+        <section class="p-4 space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-3">
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="bg-emerald-50/70 rounded-xl p-2.5">
+                <p class="text-[11px] text-emerald-700 font-medium">이번 달 수입</p>
+                <p class="text-xs font-bold text-emerald-800 mt-0.5 truncate">${formatKRW(totalIncome)}</p>
+              </div>
+              <div class="bg-rose-50/70 rounded-xl p-2.5">
+                <p class="text-[11px] text-rose-700 font-medium">이번 달 지출</p>
+                <p class="text-xs font-bold text-rose-800 mt-0.5 truncate">${formatKRW(totalExpense)}</p>
+              </div>
+              <div class="bg-slate-100 rounded-xl p-2.5">
+                <p class="text-[11px] text-slate-600 font-medium">순잔액</p>
+                <p class="text-xs font-bold ${netBalance >= 0 ? 'text-slate-900' : 'text-rose-600'} mt-0.5 truncate">${formatKRW(netBalance)}</p>
+              </div>
+            </div>
+
+            <div class="space-y-1.5 pt-1">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-slate-700">월 지출 예산 사용률 (${usagePercent}%)</span>
+                <span class="text-slate-500">${formatKRW(totalExpense)} / ${formatKRW(budget)}</span>
+              </div>
+              <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                <div
+                  class="h-full rounded-full transition-all ${usagePercent >= 90 ? 'bg-rose-500' : 'bg-brand-500'}"
+                  style="width: ${usagePercent}%;"
+                ></div>
+              </div>
+            </div>
+
+            <form data-form="update-budget" class="flex items-center gap-2 pt-1">
               <input
-                id="log-filter-date"
-                type="date"
-                aria-label="날짜 필터"
-                class="text-[11px] bg-stone-50 border border-stone-200 rounded-xl px-2 py-1 text-stone-700 focus:outline-none focus:border-brand-500"
+                type="number"
+                name="budgetInput"
+                min="1000"
+                step="10000"
+                value="${escapeHTML(appState.budgetDraft)}"
+                placeholder="월 예산 금액(원)"
+                class="flex-1 text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none focus:border-brand-500"
               />
               <button
-                id="clear-log-date-btn"
-                type="button"
-                class="text-[11px] font-semibold text-stone-500 hover:text-stone-800 bg-stone-100 px-2 py-1 rounded-xl cursor-pointer"
+                type="submit"
+                class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold shrink-0"
               >
-                전체날짜
+                예산 저장
               </button>
-              <span id="log-count-badge" class="text-[11px] font-semibold text-brand-600 bg-brand-50 px-2 py-0.5 rounded-full">0건</span>
-            </div>
-          </div>
-          <div id="log-member-filter" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
-        </div>
-
-        <!-- 날짜별 기록 피드 -->
-        <div id="harulog-feed" class="space-y-3"></div>
-      </section>
-
-      <!-- ==================== TAB 2: 스마트 가계부 ==================== -->
-      <section id="tab-budget" class="hidden space-y-4 animate-fade-up">
-        <!-- 이번 달 요약 카드 -->
-        <div class="bg-gradient-to-br from-stone-900 via-stone-800 to-stone-900 text-white rounded-3xl p-4 shadow-app-card">
-          <div class="flex items-center justify-between mb-3">
-            <div>
-              <span id="budget-month-label" class="text-xs font-medium text-stone-300">이번 달 가계부 요약</span>
-              <h2 id="budget-balance-value" class="text-2xl font-bold tracking-tight mt-0.5">₩0</h2>
-              <p class="text-[11px] text-stone-400">이번 달 순잔액 (수입 - 지출)</p>
-            </div>
-            <button
-              id="edit-budget-limit-btn"
-              type="button"
-              class="text-[11px] font-semibold bg-white/10 hover:bg-white/20 text-stone-200 px-3 py-1.5 rounded-xl transition cursor-pointer"
-            >
-              월 예산 설정
-            </button>
+            </form>
           </div>
 
-          <div class="grid grid-cols-2 gap-2.5 mb-3.5">
-            <div class="bg-white/10 rounded-2xl p-3">
-              <div class="flex items-center gap-1 text-[11px] text-emerald-300 font-medium">
-                <span>+</span>
-                <span>총 수입</span>
+          <form data-form="create-tx" class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-slate-900">내역 입력</h2>
+              <div class="inline-flex rounded-xl bg-slate-100 p-0.5 text-xs font-semibold">
+                <button
+                  type="button"
+                  data-action="set-tx-type"
+                  data-tx-type="expense"
+                  class="px-3 py-1 rounded-lg transition ${appState.txType === 'expense' ? 'bg-white text-rose-600 shadow-2xs' : 'text-slate-600'}"
+                >
+                  지출
+                </button>
+                <button
+                  type="button"
+                  data-action="set-tx-type"
+                  data-tx-type="income"
+                  class="px-3 py-1 rounded-lg transition ${appState.txType === 'income' ? 'bg-white text-emerald-600 shadow-2xs' : 'text-slate-600'}"
+                >
+                  수입
+                </button>
               </div>
-              <p id="budget-income-value" class="text-sm sm:text-base font-bold text-white mt-0.5">₩0</p>
             </div>
-            <div class="bg-white/10 rounded-2xl p-3">
-              <div class="flex items-center gap-1 text-[11px] text-amber-300 font-medium">
-                <span>-</span>
-                <span>총 지출</span>
-              </div>
-              <p id="budget-expense-value" class="text-sm sm:text-base font-bold text-white mt-0.5">₩0</p>
-            </div>
-          </div>
 
-          <!-- 월 예산 대비 지출 프로그레스 바 -->
-          <div>
-            <div class="flex items-center justify-between text-[11px] mb-1.5 gap-2">
-              <span class="text-stone-300 font-medium shrink-0">월 지출 예산 소진율</span>
-              <span id="budget-progress-text" class="font-semibold text-amber-300 truncate">0% (₩0 / ₩1,800,000)</span>
-            </div>
-            <div class="w-full h-2.5 bg-white/15 rounded-full overflow-hidden">
-              <div id="budget-progress-bar" class="h-full bg-gradient-to-r from-brand-500 to-amber-400 rounded-full transition-all duration-300" style="width: 0%"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 수입/지출 입력 폼 카드 -->
-        <div class="bg-white rounded-3xl p-4 shadow-app-card border border-stone-100">
-          <div class="flex items-center justify-between mb-3">
-            <h3 class="text-sm font-bold text-stone-800">새 거래 기록</h3>
-            <span class="text-[11px] text-stone-400">작성자: <strong id="tx-author-label" class="text-brand-600">엄마</strong></span>
-          </div>
-
-          <!-- 수입 / 지출 토글 -->
-          <div class="grid grid-cols-2 gap-2 bg-stone-100 p-1 rounded-2xl mb-3">
-            <button
-              id="tx-type-expense"
-              type="button"
-              class="py-2 rounded-xl text-xs font-bold bg-white text-rose-600 shadow-sm transition cursor-pointer"
-            >
-              지출 (-)
-            </button>
-            <button
-              id="tx-type-income"
-              type="button"
-              class="py-2 rounded-xl text-xs font-bold text-stone-500 hover:text-stone-800 transition cursor-pointer"
-            >
-              수입 (+)
-            </button>
-          </div>
-
-          <div class="grid grid-cols-2 gap-2.5 mb-2.5">
-            <div>
-              <label for="tx-amount-input" class="block text-[11px] font-semibold text-stone-500 mb-1">금액 (원)</label>
+            <div class="grid grid-cols-2 gap-2">
               <input
-                id="tx-amount-input"
                 type="number"
+                name="txAmount"
                 min="1"
                 step="100"
-                placeholder="예: 25000"
-                class="w-full text-sm font-semibold bg-stone-50 border border-stone-200 rounded-2xl px-3 py-2.5 text-stone-800 focus:outline-none focus:bg-white focus:border-brand-500"
+                value="${escapeHTML(appState.txAmount)}"
+                placeholder="금액 (원)"
+                class="text-sm bg-slate-50 focus:bg-white border border-slate-200 focus:border-brand-500 rounded-xl px-3 py-2 outline-none"
               />
-            </div>
-            <div>
-              <label for="tx-category-select" class="block text-[11px] font-semibold text-stone-500 mb-1">카테고리</label>
               <select
-                id="tx-category-select"
-                class="w-full text-sm font-medium bg-stone-50 border border-stone-200 rounded-2xl px-3 py-2.5 text-stone-800 focus:outline-none focus:bg-white focus:border-brand-500"
-              ></select>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-2 gap-2.5 mb-2.5">
-            <div>
-              <label for="tx-payment-select" class="block text-[11px] font-semibold text-stone-500 mb-1">결제수단</label>
-              <select
-                id="tx-payment-select"
-                class="w-full text-xs font-medium bg-stone-50 border border-stone-200 rounded-2xl px-3 py-2.5 text-stone-800 focus:outline-none focus:bg-white focus:border-brand-500"
+                name="txCategory"
+                class="text-xs bg-slate-50 focus:bg-white border border-slate-200 focus:border-brand-500 rounded-xl px-3 py-2 outline-none"
               >
-                <option value="가족카드">💳 가족카드</option>
-                <option value="체크카드">🏧 체크카드</option>
-                <option value="계좌이체">🏦 계좌이체</option>
-                <option value="현금/용돈">💵 현금/용돈</option>
-                <option value="간편결제">📱 간편결제</option>
+                ${categoryOptionsHTML}
               </select>
             </div>
-            <div>
-              <label for="tx-date-input" class="block text-[11px] font-semibold text-stone-500 mb-1">날짜</label>
+
+            <div class="grid grid-cols-2 gap-2">
               <input
-                id="tx-date-input"
+                type="text"
+                name="txTitle"
+                value="${escapeHTML(appState.txTitle)}"
+                placeholder="내용 (예: 마트 장보기)"
+                class="text-sm bg-slate-50 focus:bg-white border border-slate-200 focus:border-brand-500 rounded-xl px-3 py-2 outline-none"
+              />
+              <input
                 type="date"
-                class="w-full text-xs font-medium bg-stone-50 border border-stone-200 rounded-2xl px-3 py-2.5 text-stone-800 focus:outline-none focus:bg-white focus:border-brand-500"
+                name="txDate"
+                value="${escapeHTML(appState.txDate)}"
+                class="text-xs bg-slate-50 focus:bg-white border border-slate-200 focus:border-brand-500 rounded-xl px-3 py-2 outline-none"
               />
             </div>
+
+            <button
+              type="submit"
+              class="w-full py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold transition"
+            >
+              ${appState.txType === 'income' ? '수입 내역 추가' : '지출 내역 추가'}
+            </button>
+          </form>
+
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-2.5">
+            <h3 class="text-xs font-bold text-slate-900">이번 달 카테고리별 지출</h3>
+            ${categoryBreakdownHTML}
           </div>
 
-          <div class="mb-3">
-            <label for="tx-memo-input" class="block text-[11px] font-semibold text-stone-500 mb-1">메모</label>
-            <input
-              id="tx-memo-input"
-              type="text"
-              placeholder="예: 주말 장보기 과일·우유, 학원 교재비 등"
-              class="w-full text-sm bg-stone-50 border border-stone-200 rounded-2xl px-3 py-2.5 text-stone-800 placeholder:text-stone-400 focus:outline-none focus:bg-white focus:border-brand-500"
-            />
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-2">
+            <div class="flex items-center justify-between gap-2 pb-1">
+              <h3 class="text-xs font-bold text-slate-900">거래 내역</h3>
+              <div class="flex items-center gap-1 text-[11px]">
+                <button
+                  type="button"
+                  data-action="set-tx-filter"
+                  data-filter-type="all"
+                  class="px-2 py-1 rounded-lg font-semibold ${appState.txFilterType === 'all' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600'}"
+                >
+                  전체
+                </button>
+                <button
+                  type="button"
+                  data-action="set-tx-filter"
+                  data-filter-type="expense"
+                  class="px-2 py-1 rounded-lg font-semibold ${appState.txFilterType === 'expense' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600'}"
+                >
+                  지출
+                </button>
+                <button
+                  type="button"
+                  data-action="set-tx-filter"
+                  data-filter-type="income"
+                  class="px-2 py-1 rounded-lg font-semibold ${appState.txFilterType === 'income' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600'}"
+                >
+                  수입
+                </button>
+              </div>
+            </div>
+            <div>${txListHTML}</div>
           </div>
+        </section>
+      `;
+    }
 
-          <button
-            id="add-tx-btn"
-            type="button"
-            class="w-full bg-stone-900 hover:bg-stone-800 active:scale-[0.99] text-white text-xs font-bold py-3 rounded-2xl shadow-sm transition cursor-pointer"
-          >
-            가계부에 기록하기
-          </button>
-        </div>
+    function renderReportTab() {
+      const monthPrefix = getCurrentMonthPrefix();
+      const monthLogsCount = appState.data.logs.filter((l) => String(l.date || '').startsWith(monthPrefix)).length;
+      const monthTxs = appState.data.transactions.filter((t) => String(t.date || '').startsWith(monthPrefix));
+      const monthIncome = monthTxs.filter((t) => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+      const monthExpense = monthTxs.filter((t) => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
 
-        <!-- 카테고리별 지출 요약 카드 -->
-        <div class="bg-white rounded-3xl p-4 shadow-app-card border border-stone-100">
-          <div class="flex items-center justify-between mb-3">
-            <h3 class="text-sm font-bold text-stone-800">카테고리별 지출 요약</h3>
-            <span class="text-[11px] text-stone-400">이번 달 지출 기준</span>
-          </div>
-          <div id="category-breakdown-list" class="space-y-2.5"></div>
-        </div>
+      const memberSummaryHTML = appState.data.members
+        .map((m) => {
+          const logCount = appState.data.logs.filter((l) => l.memberId === m.id).length;
+          const expenseSum = appState.data.transactions
+            .filter((t) => t.memberId === m.id && t.type === 'expense')
+            .reduce((s, t) => s + (Number(t.amount) || 0), 0);
+          return `
+            <div class="flex items-center justify-between py-2.5 border-b border-slate-100 last:border-b-0 text-xs">
+              <div class="flex items-center gap-2.5">
+                <span class="w-7 h-7 rounded-full ${escapeHTML(m.color)} text-white inline-flex items-center justify-center font-bold">
+                  ${escapeHTML(m.name.slice(0, 1))}
+                </span>
+                <div>
+                  <p class="font-bold text-slate-900">${escapeHTML(m.name)}</p>
+                  <p class="text-[11px] text-slate-500">기록 ${logCount}건</p>
+                </div>
+              </div>
+              <span class="font-semibold text-slate-800">지출 ${formatKRW(expenseSum)}</span>
+            </div>
+          `;
+        })
+        .join('');
 
-        <!-- 최근 거래 내역 목록 -->
-        <div class="bg-white rounded-3xl p-4 shadow-app-card border border-stone-100">
-          <div class="flex items-center justify-between mb-3">
-            <h3 class="text-sm font-bold text-stone-800">최근 거래 내역</h3>
-            <div class="flex gap-1">
-              <button type="button" data-tx-filter="all" class="tx-filter-btn text-[11px] font-bold px-2.5 py-1 rounded-xl bg-stone-900 text-white cursor-pointer">전체</button>
-              <button type="button" data-tx-filter="expense" class="tx-filter-btn text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-stone-100 text-stone-600 hover:bg-stone-200 cursor-pointer">지출</button>
-              <button type="button" data-tx-filter="income" class="tx-filter-btn text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-stone-100 text-stone-600 hover:bg-stone-200 cursor-pointer">수입</button>
+      const moodDistributionHTML = MOOD_OPTIONS.map((mood) => {
+        const count = appState.data.logs.filter((l) => l.mood === mood.id).length;
+        return `
+          <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border ${mood.badgeClass}">
+            <span>${mood.emoji}</span>
+            <span>${mood.label}</span>
+            <strong class="ml-0.5">${count}</strong>
+          </span>
+        `;
+      }).join('');
+
+      return `
+        <section class="p-4 space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-3">
+            <h2 class="text-sm font-bold text-slate-900">이번 달 가족 요약</h2>
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="bg-brand-50 rounded-xl p-2.5">
+                <p class="text-[11px] text-brand-700 font-medium">하루로그</p>
+                <p class="text-sm font-bold text-brand-700 mt-0.5">${monthLogsCount}건</p>
+              </div>
+              <div class="bg-emerald-50 rounded-xl p-2.5">
+                <p class="text-[11px] text-emerald-700 font-medium">수입</p>
+                <p class="text-xs font-bold text-emerald-800 mt-0.5 truncate">${formatKRW(monthIncome)}</p>
+              </div>
+              <div class="bg-rose-50 rounded-xl p-2.5">
+                <p class="text-[11px] text-rose-700 font-medium">지출</p>
+                <p class="text-xs font-bold text-rose-800 mt-0.5 truncate">${formatKRW(monthExpense)}</p>
+              </div>
             </div>
           </div>
-          <div id="transactions-list" class="divide-y divide-stone-100"></div>
-        </div>
-      </section>
 
-      <!-- ==================== TAB 3: 가족 리포트 ==================== -->
-      <section id="tab-report" class="hidden space-y-4 animate-fade-up">
-        <!-- 이번 달 가족 활동 & 지출 요약 -->
-        <div class="bg-white rounded-3xl p-4 shadow-app-card border border-stone-100">
-          <div class="flex items-center justify-between mb-3">
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-2">
+            <h3 class="text-xs font-bold text-slate-900">가족 구성원별 누적 현황</h3>
+            <div>${memberSummaryHTML}</div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-2.5">
+            <h3 class="text-xs font-bold text-slate-900">기분 태그 분포</h3>
+            <div class="flex flex-wrap gap-1.5">${moodDistributionHTML}</div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs space-y-3">
             <div>
-              <h2 class="text-sm font-bold text-stone-900">이번 달 가족 리포트</h2>
-              <p id="report-month-sub" class="text-xs text-stone-400 mt-0.5">함께 쌓은 기록과 가계부 현황</p>
+              <h3 class="text-xs font-bold text-slate-900">기기 간 데이터 백업 · 복원</h3>
+              <p class="text-[11px] text-slate-500 mt-0.5">JSON 파일로 내보내 다른 기기에서 가져올 수 있습니다.</p>
             </div>
-            <span id="report-room-badge" class="text-xs font-bold bg-brand-50 text-brand-600 px-2.5 py-1 rounded-full">기본가족</span>
-          </div>
-
-          <div class="grid grid-cols-3 gap-2">
-            <div class="bg-amber-50/80 border border-amber-100 rounded-2xl p-3 text-center">
-              <p class="text-[11px] font-semibold text-amber-700">하루로그</p>
-              <p id="report-total-logs" class="text-lg font-bold text-stone-900 mt-0.5">0건</p>
-            </div>
-            <div class="bg-rose-50/80 border border-rose-100 rounded-2xl p-3 text-center">
-              <p class="text-[11px] font-semibold text-rose-700">이번 달 지출</p>
-              <p id="report-total-expense" class="text-sm font-bold text-stone-900 mt-1 truncate">₩0</p>
-            </div>
-            <div class="bg-emerald-50/80 border border-emerald-100 rounded-2xl p-3 text-center">
-              <p class="text-[11px] font-semibold text-emerald-700">이번 달 수입</p>
-              <p id="report-total-income" class="text-sm font-bold text-stone-900 mt-1 truncate">₩0</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- 멤버별 활동/지출 요약 -->
-        <div class="bg-white rounded-3xl p-4 shadow-app-card border border-stone-100">
-          <div class="flex items-center justify-between mb-3">
-            <h3 class="text-sm font-bold text-stone-800">멤버별 기록 &amp; 지출 요약</h3>
-            <span class="text-[11px] text-stone-400">전체 누적 기준</span>
-          </div>
-          <div id="member-report-list" class="space-y-2.5"></div>
-        </div>
-
-        <!-- 가족 기분 분포 & 백업/복원/초기화 -->
-        <div class="bg-white rounded-3xl p-4 shadow-app-card border border-stone-100 space-y-4">
-          <div>
-            <h3 class="text-sm font-bold text-stone-800 mb-2">우리 가족 기분 태그 분포</h3>
-            <div id="mood-report-list" class="flex flex-wrap gap-1.5"></div>
-          </div>
-
-          <div class="pt-3 border-t border-stone-100 space-y-2.5">
-            <div>
-              <p class="text-xs font-bold text-stone-800">데이터 백업 · 복원 · 초기화</p>
-              <p class="text-[11px] text-stone-400">JSON 파일로 내보내거나 가져와 다른 기기와 공유할 수 있습니다.</p>
-            </div>
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-2 gap-2">
               <button
-                id="export-json-btn"
                 type="button"
-                class="text-xs font-semibold text-stone-700 hover:text-stone-900 bg-stone-100 hover:bg-stone-200 py-2 px-2 rounded-xl transition cursor-pointer"
+                data-action="export-json"
+                class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition"
               >
                 JSON 내보내기
               </button>
-              <label
-                for="import-json-input"
-                class="text-xs font-semibold text-brand-700 hover:text-brand-800 bg-brand-50 hover:bg-brand-100 py-2 px-2 rounded-xl transition cursor-pointer text-center"
+              <button
+                type="button"
+                data-action="trigger-import-json"
+                class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition"
               >
                 JSON 가져오기
-              </label>
-              <input id="import-json-input" type="file" accept="application/json,.json" class="hidden" />
-              <button
-                id="reset-sample-btn"
-                type="button"
-                class="text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 py-2 px-2 rounded-xl transition cursor-pointer"
-              >
-                샘플 초기화
               </button>
+              <input type="file" id="jsonImportInput" accept="application/json,.json" class="hidden" />
             </div>
-          </div>
-        </div>
-      </section>
-    </main>
-
-    <!-- 3. 하단 고정 탭 네비게이션 -->
-    <nav aria-label="메인 탭 네비게이션" class="fixed bottom-0 left-1/2 -translate-x-1/2 sm:static sm:translate-x-0 z-30 w-full max-w-md bg-white/95 backdrop-blur-md border-t border-stone-200/80 px-2 py-2 shadow-float-bar">
-      <div class="grid grid-cols-3 gap-1">
-        <button
-          type="button"
-          data-tab="harulog"
-          class="nav-tab-btn flex flex-col items-center justify-center py-1.5 px-2 rounded-2xl bg-brand-50 text-brand-600 font-bold transition cursor-pointer"
-        >
-          <span class="text-lg leading-none mb-0.5">📔</span>
-          <span class="text-[11px]">하루로그</span>
-        </button>
-
-        <button
-          type="button"
-          data-tab="budget"
-          class="nav-tab-btn flex flex-col items-center justify-center py-1.5 px-2 rounded-2xl text-stone-500 hover:text-stone-800 font-medium transition cursor-pointer"
-        >
-          <span class="text-lg leading-none mb-0.5">💰</span>
-          <span class="text-[11px]">스마트 가계부</span>
-        </button>
-
-        <button
-          type="button"
-          data-tab="report"
-          class="nav-tab-btn flex flex-col items-center justify-center py-1.5 px-2 rounded-2xl text-stone-500 hover:text-stone-800 font-medium transition cursor-pointer"
-        >
-          <span class="text-lg leading-none mb-0.5">📊</span>
-          <span class="text-[11px]">가족 리포트</span>
-        </button>
-      </div>
-    </nav>
-
-    <!-- ==================== 모달 1: 가족 공유 코드 & 멤버 전환/추가/삭제 ==================== -->
-    <div id="member-modal" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl animate-fade-up max-h-[88vh] overflow-y-auto space-y-4">
-        <div class="flex items-center justify-between">
-          <div>
-            <h2 class="text-base font-bold text-stone-900">가족 공간 · 구성원 관리</h2>
-            <p class="text-xs text-stone-400">방 코드로 저장 공간을 구분하고 멤버를 전환하세요</p>
-          </div>
-          <button id="close-member-modal-btn" type="button" class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center font-bold cursor-pointer">✕</button>
-        </div>
-
-        <!-- 가족 공유 코드 (방 코드) 설정 -->
-        <div class="bg-stone-50 border border-stone-200/80 rounded-2xl p-3 space-y-2">
-          <label for="room-code-input" class="block text-xs font-bold text-stone-700">가족 공유 코드 (방 코드)</label>
-          <div class="flex items-center gap-2">
-            <input
-              id="room-code-input"
-              type="text"
-              maxlength="24"
-              placeholder="예: 기본가족, 우리집2026"
-              class="flex-1 text-xs font-semibold bg-white border border-stone-200 rounded-xl px-3 py-2 text-stone-800 focus:outline-none focus:border-brand-500"
-            />
             <button
-              id="apply-room-code-btn"
               type="button"
-              class="bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold px-3 py-2 rounded-xl shrink-0 cursor-pointer"
+              data-action="restore-sample"
+              class="w-full py-2 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 transition"
             >
-              방 전환
+              샘플 데이터로 초기화
             </button>
           </div>
-          <p class="text-[11px] text-stone-400">
-            동일한 방 코드의 브라우저 저장소 키로 데이터를 분리 보관합니다. (다른 기기와는 JSON 내보내기/가져오기로 옮길 수 있어요)
-          </p>
-        </div>
+        </section>
+      `;
+    }
 
-        <!-- 멤버 전환 & 삭제 목록 -->
-        <div>
-          <p class="text-xs font-bold text-stone-700 mb-2">구성원 전환 및 삭제</p>
-          <div id="member-modal-list" class="space-y-2"></div>
-        </div>
-
-        <!-- 새 가족 구성원 추가 -->
-        <div class="pt-3 border-t border-stone-100">
-          <p class="text-xs font-bold text-stone-700 mb-2">새 가족 구성원 추가</p>
-          <div class="flex items-center gap-2">
-            <select
-              id="new-member-avatar"
-              class="text-base bg-stone-50 border border-stone-200 rounded-2xl px-2.5 py-2.5 focus:outline-none focus:border-brand-500"
-            >
-              <option value="👵">👵</option>
-              <option value="👴">👴</option>
-              <option value="👩">👩</option>
-              <option value="👨">👨</option>
-              <option value="👧">👧</option>
-              <option value="👦">👦</option>
-              <option value="🧒">🧒</option>
-              <option value="🐶">🐶</option>
-            </select>
-            <input
-              id="new-member-name"
-              type="text"
-              maxlength="10"
-              placeholder="예: 할머니, 막내"
-              class="flex-1 text-sm bg-stone-50 border border-stone-200 rounded-2xl px-3 py-2.5 text-stone-800 focus:outline-none focus:bg-white focus:border-brand-500"
-            />
-            <button
-              id="add-member-btn"
-              type="button"
-              class="bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold px-3.5 py-2.5 rounded-2xl shrink-0 cursor-pointer"
-            >
-              추가
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ==================== 모달 2: 월 지출 예산 설정 ==================== -->
-    <div id="budget-limit-modal" class="hidden fixed inset-0 z-50 bg-stone-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div class="bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl animate-fade-up">
-        <div class="flex items-center justify-between mb-2">
-          <h3 class="text-base font-bold text-stone-900">이번 달 지출 예산 설정</h3>
-          <button id="close-budget-modal-btn" type="button" class="w-8 h-8 rounded-full bg-stone-100 text-stone-600 flex items-center justify-center font-bold cursor-pointer">✕</button>
-        </div>
-        <p class="text-xs text-stone-500 mb-3">우리 가족의 한 달 목표 지출 한도를 입력해주세요.</p>
-        <input
-          id="budget-limit-input"
-          type="number"
-          min="1000"
-          step="10000"
-          class="w-full text-sm font-bold bg-stone-50 border border-stone-200 rounded-2xl px-3.5 py-3 text-stone-900 mb-3 focus:outline-none focus:bg-white focus:border-brand-500"
-        />
-        <div class="flex gap-2">
-          <button id="cancel-budget-limit-btn" type="button" class="flex-1 py-2.5 rounded-2xl bg-stone-100 text-stone-700 text-xs font-bold cursor-pointer">취소</button>
-          <button id="save-budget-limit-btn" type="button" class="flex-1 py-2.5 rounded-2xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold cursor-pointer">저장하기</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    /**
-     * 하루로그 & 스마트 가계부 단일 파일 앱
-     * - 방 코드(가족 공유 코드) 기반 localStorage 네임스페이스 지원
-     * - 하루로그 / 스마트 가계부 / 가족 리포트 3탭 구성
-     * - JSON 백업/복원 및 샘플 데이터 초기화 지원
-     */
-    (function () {
-      const ROOM_PREF_KEY = 'harulog_active_room_v1';
-      const STORAGE_PREFIX = 'harulog_smart_budget_room_';
-
-      const MOOD_TAGS = [
-        { label: '행복', emoji: '😊', badgeClass: 'bg-amber-50 text-amber-700 border-amber-200' },
-        { label: '뿌듯', emoji: '🥳', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-        { label: '감사', emoji: '🙏', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200' },
-        { label: '설렘', emoji: '✨', badgeClass: 'bg-pink-50 text-pink-700 border-pink-200' },
-        { label: '피곤', emoji: '😴', badgeClass: 'bg-stone-100 text-stone-600 border-stone-200' },
+    function renderBottomNav() {
+      const tabs = [
+        { id: 'log', label: '하루로그', icon: '📖' },
+        { id: 'budget', label: '스마트 가계부', icon: '💳' },
+        { id: 'report', label: '가족 리포트', icon: '📊' },
       ];
 
-      const EXPENSE_CATEGORIES = [
-        { name: '식비', emoji: '🍲', color: '#f97316' },
-        { name: '생활/마트', emoji: '🛒', color: '#10b981' },
-        { name: '주거/공과금', emoji: '🏠', color: '#6366f1' },
-        { name: '교통/차량', emoji: '🚗', color: '#0ea5e9' },
-        { name: '육아/교육', emoji: '📚', color: '#ec4899' },
-        { name: '의료/건강', emoji: '🩺', color: '#ef4444' },
-        { name: '여가/문화', emoji: '🎬', color: '#8b5cf6' },
-      ];
-
-      const INCOME_CATEGORIES = [
-        { name: '월급/용돈', emoji: '💰', color: '#16a34a' },
-        { name: '부수입/상여', emoji: '🎁', color: '#059669' },
-        { name: '기타수입', emoji: '🌱', color: '#0d9488' },
-      ];
-
-      function getTodayISO() {
-        const now = new Date();
-        const year = now.getFullYear();
-        const month = String(now.getMonth() + 1).padStart(2, '0');
-        const day = String(now.getDate()).padStart(2, '0');
-        return `${year}-${month}-${day}`;
-      }
-
-      function getCurrentMonthPrefix() {
-        return getTodayISO().slice(0, 7);
-      }
-
-      function formatKoreanDate(isoDate) {
-        if (!isoDate) return '';
-        const parts = isoDate.split('-').map(Number);
-        if (parts.length !== 3) return isoDate;
-        const d = new Date(parts[0], parts[1] - 1, parts[2]);
-        const weekNames = ['일', '월', '화', '수', '목', '금', '토'];
-        return `${parts[1]}월 ${parts[2]}일 (${weekNames[d.getDay()]})`;
-      }
-
-      function formatKoreanMonth(ym) {
-        const parts = ym.split('-').map(Number);
-        if (parts.length !== 2) return ym;
-        return `${parts[0]}년 ${parts[1]}월`;
-      }
-
-      function formatKRW(amount) {
-        const num = Number(amount) || 0;
-        return '₩' + Math.round(num).toLocaleString('ko-KR');
-      }
-
-      function sanitizeRoomCode(rawCode) {
-        const cleaned = String(rawCode || '').trim().replace(/\s+/g, '');
-        return cleaned || '기본가족';
-      }
-
-      function getSavedRoomCode() {
-        try {
-          return sanitizeRoomCode(localStorage.getItem(ROOM_PREF_KEY) || '기본가족');
-        } catch (_) {
-          return '기본가족';
-        }
-      }
-
-      function setSavedRoomCode(code) {
-        try {
-          localStorage.setItem(ROOM_PREF_KEY, sanitizeRoomCode(code));
-        } catch (_) {}
-      }
-
-      function getStorageKeyForRoom(roomCode) {
-        return STORAGE_PREFIX + encodeURIComponent(sanitizeRoomCode(roomCode));
-      }
-
-      function createSampleData(roomCode) {
-        const today = getTodayISO();
-        const monthPrefix = getCurrentMonthPrefix();
-        const d1 = today;
-        const d2 = `${monthPrefix}-02`;
-        const d3 = `${monthPrefix}-01`;
-
-        return {
-          roomCode: sanitizeRoomCode(roomCode),
-          activeMemberId: 'mom',
-          activeTab: 'harulog',
-          logMemberFilter: 'all',
-          logDateFilter: '',
-          txType: 'expense',
-          txFilter: 'all',
-          selectedMood: '행복',
-          monthlyBudgetLimit: 1800000,
-          members: [
-            { id: 'mom', name: '엄마', avatar: '👩', role: '살림·기록 담당' },
-            { id: 'dad', name: '아빠', avatar: '👨', role: '든든한 지원군' },
-            { id: 'first', name: '첫째', avatar: '👧', role: '초등학생' },
-            { id: 'second', name: '둘째', avatar: '👦', role: '귀염둥이' },
-          ],
-          logs: [
-            {
-              id: 'log-1',
-              memberId: 'mom',
-              date: d1,
-              mood: '감사',
-              content: '아침에 다 같이 따뜻한 된장국 먹고 하루 시작! 오늘도 우리 가족 모두 건강하고 웃음 가득하길.',
-              comments: [
-                { id: 'c-1', memberId: 'dad', text: '아침 식사 고마워! 오늘도 파이팅 💪', time: '08:15' },
-                { id: 'c-2', memberId: 'first', text: '엄마 된장국 최고였어요 🍲', time: '08:20' },
-              ],
-            },
-            {
-              id: 'log-2',
-              memberId: 'first',
-              date: d1,
-              mood: '뿌듯',
-              content: '수학 단원평가 95점 맞았어요! 오답노트 정리한 보람이 있어요.',
-              comments: [
-                { id: 'c-3', memberId: 'mom', text: '우리 첫째 정말 대견해! 🎉', time: '12:40' },
-              ],
-            },
-            {
-              id: 'log-3',
-              memberId: 'dad',
-              date: d2,
-              mood: '행복',
-              content: '퇴근길에 과일 사 와서 가족들과 도란도란 이야기 나눈 저녁 시간.',
-              comments: [
-                { id: 'c-4', memberId: 'second', text: '과일 맛있었어요! 🍓', time: '20:10' },
-              ],
-            },
-            {
-              id: 'log-4',
-              memberId: 'second',
-              date: d3,
-              mood: '설렘',
-              content: '용돈 차곡차곡 모아서 사고 싶은 책 살 거예요!',
-              comments: [],
-            },
-          ],
-          transactions: [
-            {
-              id: 'tx-1',
-              type: 'income',
-              amount: 3400000,
-              category: '월급/용돈',
-              payment: '계좌이체',
-              date: `${monthPrefix}-01`,
-              memo: '이번 달 급여 입금',
-              memberId: 'dad',
-            },
-            {
-              id: 'tx-2',
-              type: 'expense',
-              amount: 145000,
-              category: '주거/공과금',
-              payment: '계좌이체',
-              date: `${monthPrefix}-01`,
-              memo: '관리비 및 공과금',
-              memberId: 'mom',
-            },
-            {
-              id: 'tx-3',
-              type: 'expense',
-              amount: 86400,
-              category: '생활/마트',
-              payment: '가족카드',
-              date: d2,
-              memo: '주말 장보기 (과일·우유·계란)',
-              memberId: 'dad',
-            },
-            {
-              id: 'tx-4',
-              type: 'expense',
-              amount: 120000,
-              category: '육아/교육',
-              payment: '가족카드',
-              date: d2,
-              memo: '학습 교재비',
-              memberId: 'mom',
-            },
-            {
-              id: 'tx-5',
-              type: 'expense',
-              amount: 32000,
-              category: '식비',
-              payment: '간편결제',
-              date: d1,
-              memo: '점심 식사 및 음료',
-              memberId: 'mom',
-            },
-          ],
-        };
-      }
-
-      let currentRoomCode = getSavedRoomCode();
-      let state = loadRoomState(currentRoomCode);
-
-      function loadRoomState(roomCode) {
-        const cleanRoom = sanitizeRoomCode(roomCode);
-        const key = getStorageKeyForRoom(cleanRoom);
-        try {
-          const raw = localStorage.getItem(key);
-          if (!raw) {
-            const fresh = createSampleData(cleanRoom);
-            saveRoomState(fresh, cleanRoom);
-            return fresh;
-          }
-          const parsed = JSON.parse(raw);
-          const fallback = createSampleData(cleanRoom);
-          return {
-            ...fallback,
-            ...parsed,
-            roomCode: cleanRoom,
-            members: Array.isArray(parsed.members) && parsed.members.length > 0 ? parsed.members : fallback.members,
-            logs: Array.isArray(parsed.logs) ? parsed.logs : fallback.logs,
-            transactions: Array.isArray(parsed.transactions) ? parsed.transactions : fallback.transactions,
-          };
-        } catch (err) {
-          console.error('데이터 로드 오류:', err);
-          return createSampleData(cleanRoom);
-        }
-      }
-
-      function saveRoomState(nextState = state, roomCode = currentRoomCode) {
-        const cleanRoom = sanitizeRoomCode(roomCode);
-        setSavedRoomCode(cleanRoom);
-        try {
-          localStorage.setItem(getStorageKeyForRoom(cleanRoom), JSON.stringify({ ...nextState, roomCode: cleanRoom }));
-        } catch (err) {
-          console.error('데이터 저장 오류:', err);
-          showToast('저장 공간 제한으로 일부 데이터가 저장되지 않았어요.');
-        }
-      }
-
-      let toastTimer = null;
-      function showToast(message) {
-        const banner = document.getElementById('toast-banner');
-        const textEl = document.getElementById('toast-message');
-        if (!banner || !textEl) return;
-        textEl.textContent = message;
-        banner.classList.remove('hidden');
-        if (toastTimer) clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => {
-          banner.classList.add('hidden');
-        }, 2800);
-      }
-
-      function escapeHTML(str) {
-        return String(str || '')
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;')
-          .replace(/'/g, '&#39;');
-      }
-
-      function getMemberById(id) {
-        return state.members.find((m) => m.id === id) || state.members[0] || { id: 'guest', name: '가족', avatar: '🙂' };
-      }
-
-      function getActiveMember() {
-        return getMemberById(state.activeMemberId);
-      }
-
-      function getMoodByLabel(label) {
-        return MOOD_TAGS.find((m) => m.label === label) || MOOD_TAGS[0];
-      }
-
-      function getCategoryMeta(type, name) {
-        const list = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
-        return list.find((c) => c.name === name) || { name, emoji: type === 'income' ? '💵' : '🧾', color: '#64748b' };
-      }
-
-      // 헤더 렌더링
-      function renderHeader() {
-        document.getElementById('today-date-label').textContent = `오늘 · ${formatKoreanDate(getTodayISO())}`;
-        document.getElementById('room-code-badge').textContent = `방: ${currentRoomCode}`;
-
-        const active = getActiveMember();
-        document.getElementById('active-member-avatar').textContent = active.avatar;
-        document.getElementById('active-member-name').textContent = active.name;
-        document.getElementById('log-form-avatar').textContent = active.avatar;
-        document.getElementById('log-form-author').textContent = active.name;
-        document.getElementById('tx-author-label').textContent = active.name;
-      }
-
-      // 탭 전환
-      function switchTab(tabName) {
-        state.activeTab = tabName;
-        saveRoomState();
-
-        const sections = {
-          harulog: document.getElementById('tab-harulog'),
-          budget: document.getElementById('tab-budget'),
-          report: document.getElementById('tab-report'),
-        };
-
-        Object.entries(sections).forEach(([key, el]) => {
-          if (!el) return;
-          el.classList.toggle('hidden', key !== tabName);
-        });
-
-        document.querySelectorAll('.nav-tab-btn').forEach((btn) => {
-          const isCurrent = btn.dataset.tab === tabName;
-          btn.classList.toggle('bg-brand-50', isCurrent);
-          btn.classList.toggle('text-brand-600', isCurrent);
-          btn.classList.toggle('font-bold', isCurrent);
-          btn.classList.toggle('text-stone-500', !isCurrent);
-          btn.classList.toggle('font-medium', !isCurrent);
-        });
-
-        renderActiveTab();
-      }
-
-      function renderActiveTab() {
-        renderHeader();
-        if (state.activeTab === 'harulog') {
-          renderHarulogTab();
-        } else if (state.activeTab === 'budget') {
-          renderBudgetTab();
-        } else if (state.activeTab === 'report') {
-          renderReportTab();
-        }
-      }
-
-      // TAB 1: 하루로그
-      function renderHarulogTab() {
-        const logDateInput = document.getElementById('log-date-input');
-        if (!logDateInput.value) {
-          logDateInput.value = getTodayISO();
-        }
-
-        const filterDateInput = document.getElementById('log-filter-date');
-        filterDateInput.value = state.logDateFilter || '';
-
-        const moodSelector = document.getElementById('mood-selector');
-        moodSelector.innerHTML = MOOD_TAGS.map((mood) => {
-          const selected = state.selectedMood === mood.label;
-          return `
-            <button
-              type="button"
-              data-mood="${mood.label}"
-              class="mood-option-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border transition cursor-pointer ${
-                selected
-                  ? 'bg-brand-600 text-white border-brand-600 shadow-xs'
-                  : 'bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100'
-              }"
-            >
-              <span>${mood.emoji}</span>
-              <span>${mood.label}</span>
-            </button>
-          `;
-        }).join('');
-
-        const filterContainer = document.getElementById('log-member-filter');
-        const filterItems = [{ id: 'all', name: '전체 가족', avatar: '👨‍👩‍👧‍👦' }, ...state.members];
-        filterContainer.innerHTML = filterItems.map((item) => {
-          const active = state.logMemberFilter === item.id;
-          return `
-            <button
-              type="button"
-              data-log-filter="${item.id}"
-              class="log-filter-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition cursor-pointer ${
-                active ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-              }"
-            >
-              <span>${item.avatar}</span>
-              <span>${item.name}</span>
-            </button>
-          `;
-        }).join('');
-
-        const filteredLogs = state.logs
-          .filter((log) => {
-            const matchMember = state.logMemberFilter === 'all' || log.memberId === state.logMemberFilter;
-            const matchDate = !state.logDateFilter || log.date === state.logDateFilter;
-            return matchMember && matchDate;
-          })
-          .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-
-        document.getElementById('log-count-badge').textContent = `${filteredLogs.length}건`;
-
-        const feedEl = document.getElementById('harulog-feed');
-        if (filteredLogs.length === 0) {
-          feedEl.innerHTML = `
-            <div class="bg-white rounded-3xl p-8 text-center border border-stone-100 shadow-app-card">
-              <p class="text-2xl mb-2">📝</p>
-              <p class="text-sm font-bold text-stone-700">조건에 맞는 하루로그가 없어요</p>
-              <p class="text-xs text-stone-400 mt-1">필터를 바꾸거나 위에서 새 하루로그를 남겨보세요!</p>
-            </div>
-          `;
-          return;
-        }
-
-        const grouped = new Map();
-        filteredLogs.forEach((log) => {
-          const key = log.date || getTodayISO();
-          if (!grouped.has(key)) grouped.set(key, []);
-          grouped.get(key).push(log);
-        });
-
-        let html = '';
-        grouped.forEach((dayLogs, dateKey) => {
-          html += `
-            <div class="space-y-2.5">
-              <div class="flex items-center gap-2 px-1">
-                <span class="text-xs font-bold text-stone-600">${formatKoreanDate(dateKey)}</span>
-                <div class="flex-1 h-px bg-stone-200/70"></div>
-              </div>
-          `;
-
-          dayLogs.forEach((log) => {
-            const author = getMemberById(log.memberId);
-            const mood = getMoodByLabel(log.mood);
-            const comments = Array.isArray(log.comments) ? log.comments : [];
-
-            const commentsHtml = comments.map((c) => {
-              const commenter = getMemberById(c.memberId);
-              return `
-                <div class="flex items-start gap-2 bg-stone-50 rounded-2xl px-3 py-2 text-xs">
-                  <span class="text-sm leading-none mt-0.5">${commenter.avatar}</span>
-                  <div class="min-w-0 flex-1">
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="font-bold text-stone-800">${escapeHTML(commenter.name)}</span>
-                      <span class="text-[10px] text-stone-400">${escapeHTML(c.time || '')}</span>
-                    </div>
-                    <p class="text-stone-600 mt-0.5 break-words">${escapeHTML(c.text)}</p>
-                  </div>
-                </div>
-              `;
-            }).join('');
-
-            html += `
-              <article class="bg-white rounded-3xl p-4 shadow-app-card border border-stone-100 space-y-3">
-                <div class="flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-lg shrink-0">${author.avatar}</span>
-                    <div class="min-w-0">
-                      <div class="flex items-center gap-1.5 flex-wrap">
-                        <span class="text-sm font-bold text-stone-900 truncate">${escapeHTML(author.name)}</span>
-                        <span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border ${mood.badgeClass}">
-                          <span>${mood.emoji}</span>
-                          <span>${mood.label}</span>
-                        </span>
-                      </div>
-                      <p class="text-[11px] text-stone-400">${escapeHTML(dateKey)}</p>
-                    </div>
-                  </div>
+      return `
+        <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] bg-white/95 backdrop-blur border-t border-slate-200 px-2 py-1.5 z-30">
+          <div class="grid grid-cols-3 gap-1">
+            ${tabs
+              .map((tab) => {
+                const active = appState.activeTab === tab.id;
+                return `
                   <button
                     type="button"
-                    data-delete-log="${log.id}"
-                    class="delete-log-btn text-xs text-stone-400 hover:text-rose-600 px-2 py-1 rounded-xl hover:bg-rose-50 transition cursor-pointer"
+                    data-action="switch-tab"
+                    data-tab="${tab.id}"
+                    class="flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
+                      active ? 'bg-brand-50 text-brand-600 font-bold' : 'text-slate-500 hover:bg-slate-50 font-medium'
+                    }"
                   >
-                    삭제
+                    <span class="text-base leading-none">${tab.icon}</span>
+                    <span class="text-[11px] mt-1">${tab.label}</span>
                   </button>
-                </div>
+                `;
+              })
+              .join('')}
+          </div>
+        </nav>
+      `;
+    }
 
-                <p class="text-sm text-stone-700 leading-relaxed whitespace-pre-line break-words">${escapeHTML(log.content)}</p>
+    function renderMemberModal() {
+      if (!appState.memberModalOpen) return '';
 
-                <div class="pt-2.5 border-t border-stone-100 space-y-2">
-                  <div class="space-y-1.5">${commentsHtml}</div>
-                  <form data-comment-form="${log.id}" class="comment-form flex items-center gap-1.5 pt-0.5">
-                    <input
-                      type="text"
-                      required
-                      placeholder="${escapeHTML(getActiveMember().name)}(으)로 가족 응원 남기기..."
-                      class="flex-1 text-xs bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-stone-800 placeholder:text-stone-400 focus:outline-none focus:bg-white focus:border-brand-500"
-                    />
-                    <button
-                      type="submit"
-                      class="bg-stone-800 hover:bg-stone-900 text-white text-xs font-semibold px-3 py-2 rounded-xl shrink-0 transition cursor-pointer"
-                    >
-                      등록
-                    </button>
-                  </form>
-                </div>
-              </article>
-            `;
-          });
-
-          html += `</div>`;
-        });
-
-        feedEl.innerHTML = html;
-      }
-
-      // TAB 2: 스마트 가계부
-      function populateCategorySelect() {
-        const selectEl = document.getElementById('tx-category-select');
-        const list = state.txType === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
-        selectEl.innerHTML = list.map((cat) => `<option value="${cat.name}">${cat.emoji} ${cat.name}</option>`).join('');
-      }
-
-      function setTxType(type) {
-        state.txType = type;
-        const expBtn = document.getElementById('tx-type-expense');
-        const incBtn = document.getElementById('tx-type-income');
-
-        if (type === 'expense') {
-          expBtn.className = 'py-2 rounded-xl text-xs font-bold bg-white text-rose-600 shadow-sm transition cursor-pointer';
-          incBtn.className = 'py-2 rounded-xl text-xs font-bold text-stone-500 hover:text-stone-800 transition cursor-pointer';
-        } else {
-          incBtn.className = 'py-2 rounded-xl text-xs font-bold bg-white text-emerald-600 shadow-sm transition cursor-pointer';
-          expBtn.className = 'py-2 rounded-xl text-xs font-bold text-stone-500 hover:text-stone-800 transition cursor-pointer';
-        }
-        populateCategorySelect();
-      }
-
-      function renderBudgetTab() {
-        const dateInput = document.getElementById('tx-date-input');
-        if (!dateInput.value) {
-          dateInput.value = getTodayISO();
-        }
-        setTxType(state.txType || 'expense');
-
-        const currentMonth = getCurrentMonthPrefix();
-        document.getElementById('budget-month-label').textContent = `${formatKoreanMonth(currentMonth)} 가계부 요약`;
-
-        const monthTx = state.transactions.filter((t) => (t.date || '').startsWith(currentMonth));
-        const totalIncome = monthTx.filter((t) => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
-        const totalExpense = monthTx.filter((t) => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
-        const balance = totalIncome - totalExpense;
-        const limit = Number(state.monthlyBudgetLimit) || 1800000;
-        const ratio = limit > 0 ? Math.min(100, Math.round((totalExpense / limit) * 100)) : 0;
-
-        document.getElementById('budget-balance-value').textContent = formatKRW(balance);
-        document.getElementById('budget-income-value').textContent = formatKRW(totalIncome);
-        document.getElementById('budget-expense-value').textContent = formatKRW(totalExpense);
-        document.getElementById('budget-progress-text').textContent = `${ratio}% (${formatKRW(totalExpense)} / ${formatKRW(limit)})`;
-
-        const progressBar = document.getElementById('budget-progress-bar');
-        progressBar.style.width = `${ratio}%`;
-        progressBar.className = ratio >= 90
-          ? 'h-full bg-rose-500 rounded-full transition-all duration-300'
-          : 'h-full bg-gradient-to-r from-brand-500 to-amber-400 rounded-full transition-all duration-300';
-
-        const breakdownEl = document.getElementById('category-breakdown-list');
-        const expenseByCat = {};
-        monthTx.filter((t) => t.type === 'expense').forEach((t) => {
-          expenseByCat[t.category] = (expenseByCat[t.category] || 0) + (Number(t.amount) || 0);
-        });
-
-        const sortedCats = Object.entries(expenseByCat).sort((a, b) => b[1] - a[1]);
-        if (sortedCats.length === 0) {
-          breakdownEl.innerHTML = `<p class="text-xs text-stone-400 text-center py-4">이번 달 지출 내역이 아직 없습니다.</p>`;
-        } else {
-          breakdownEl.innerHTML = sortedCats.map(([catName, amt]) => {
-            const meta = getCategoryMeta('expense', catName);
-            const pct = totalExpense > 0 ? Math.round((amt / totalExpense) * 100) : 0;
-            return `
-              <div>
-                <div class="flex items-center justify-between text-xs mb-1">
-                  <span class="font-semibold text-stone-700">${meta.emoji} ${escapeHTML(catName)} <span class="text-stone-400 font-normal">(${pct}%)</span></span>
-                  <span class="font-bold text-stone-900">${formatKRW(amt)}</span>
-                </div>
-                <div class="w-full h-2 bg-stone-100 rounded-full overflow-hidden">
-                  <div class="h-full rounded-full" style="width: ${pct}%; background-color: ${meta.color};"></div>
-                </div>
-              </div>
-            `;
-          }).join('');
-        }
-
-        document.querySelectorAll('.tx-filter-btn').forEach((btn) => {
-          const active = btn.dataset.txFilter === state.txFilter;
-          btn.className = active
-            ? 'tx-filter-btn text-[11px] font-bold px-2.5 py-1 rounded-xl bg-stone-900 text-white cursor-pointer'
-            : 'tx-filter-btn text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-stone-100 text-stone-600 hover:bg-stone-200 cursor-pointer';
-        });
-
-        const txListEl = document.getElementById('transactions-list');
-        const visibleTx = state.transactions
-          .filter((t) => state.txFilter === 'all' || t.type === state.txFilter)
-          .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-
-        if (visibleTx.length === 0) {
-          txListEl.innerHTML = `<p class="text-xs text-stone-400 text-center py-6">표시할 거래 내역이 없습니다.</p>`;
-        } else {
-          txListEl.innerHTML = visibleTx.map((tx) => {
-            const meta = getCategoryMeta(tx.type, tx.category);
-            const author = getMemberById(tx.memberId);
-            const isIncome = tx.type === 'income';
-            return `
-              <div class="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2.5 min-w-0">
-                  <div class="w-10 h-10 rounded-2xl ${isIncome ? 'bg-emerald-50' : 'bg-stone-100'} flex items-center justify-center text-lg shrink-0">
-                    ${meta.emoji}
-                  </div>
-                  <div class="min-w-0">
-                    <p class="text-xs font-bold text-stone-800 truncate">${escapeHTML(tx.memo || tx.category)}</p>
-                    <p class="text-[11px] text-stone-400 truncate">
-                      ${escapeHTML(tx.date)} · ${escapeHTML(tx.category)} · ${escapeHTML(tx.payment || '')} · ${author.avatar} ${escapeHTML(author.name)}
-                    </p>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
-                  <span class="text-xs sm:text-sm font-bold ${isIncome ? 'text-emerald-600' : 'text-stone-900'}">
-                    ${isIncome ? '+' : '-'}${formatKRW(tx.amount)}
-                  </span>
-                  <button
-                    type="button"
-                    data-delete-tx="${tx.id}"
-                    class="delete-tx-btn text-[11px] text-stone-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition cursor-pointer"
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
-            `;
-          }).join('');
-        }
-      }
-
-      // TAB 3: 가족 리포트
-      function renderReportTab() {
-        const currentMonth = getCurrentMonthPrefix();
-        document.getElementById('report-month-sub').textContent = `${formatKoreanMonth(currentMonth)} 가족 활동 및 가계부 현황`;
-        document.getElementById('report-room-badge').textContent = currentRoomCode;
-
-        const monthLogs = state.logs.filter((l) => (l.date || '').startsWith(currentMonth));
-        const monthTx = state.transactions.filter((t) => (t.date || '').startsWith(currentMonth));
-        const monthExpense = monthTx.filter((t) => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
-        const monthIncome = monthTx.filter((t) => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
-
-        document.getElementById('report-total-logs').textContent = `${monthLogs.length}건`;
-        document.getElementById('report-total-expense').textContent = formatKRW(monthExpense);
-        document.getElementById('report-total-income').textContent = formatKRW(monthIncome);
-
-        const memberReportEl = document.getElementById('member-report-list');
-        memberReportEl.innerHTML = state.members.map((m) => {
-          const logCount = state.logs.filter((l) => l.memberId === m.id).length;
-          const commentCount = state.logs.reduce((acc, l) => {
-            const list = Array.isArray(l.comments) ? l.comments : [];
-            return acc + list.filter((c) => c.memberId === m.id).length;
-          }, 0);
-          const expenseSum = state.transactions
-            .filter((t) => t.memberId === m.id && t.type === 'expense')
-            .reduce((s, t) => s + (Number(t.amount) || 0), 0);
-
+      const memberRows = appState.data.members
+        .map((m) => {
+          const isCurrent = m.id === appState.currentMemberId;
+          const canDelete = appState.data.members.length > 1;
           return `
-            <div class="flex items-center justify-between gap-2 bg-stone-50/90 border border-stone-100 rounded-2xl p-3">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span class="w-10 h-10 rounded-2xl bg-white border border-stone-200/70 flex items-center justify-center text-xl shrink-0">${m.avatar}</span>
-                <div class="min-w-0">
-                  <p class="text-sm font-bold text-stone-800 truncate">${escapeHTML(m.name)}</p>
-                  <p class="text-[11px] text-stone-500">
-                    로그 <strong class="text-brand-600">${logCount}</strong>개 · 응원 <strong class="text-stone-700">${commentCount}</strong>개
-                  </p>
-                </div>
-              </div>
-              <div class="text-right shrink-0">
-                <p class="text-[10px] text-stone-400">누적 지출</p>
-                <p class="text-xs font-bold text-stone-800">${formatKRW(expenseSum)}</p>
-              </div>
-            </div>
-          `;
-        }).join('');
-
-        const moodReportEl = document.getElementById('mood-report-list');
-        const moodCounts = {};
-        state.logs.forEach((l) => {
-          moodCounts[l.mood] = (moodCounts[l.mood] || 0) + 1;
-        });
-
-        moodReportEl.innerHTML = MOOD_TAGS.map((tag) => {
-          const cnt = moodCounts[tag.label] || 0;
-          return `
-            <span class="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full border ${tag.badgeClass}">
-              <span>${tag.emoji}</span>
-              <span>${tag.label}</span>
-              <span class="font-bold ml-0.5">${cnt}</span>
-            </span>
-          `;
-        }).join('');
-      }
-
-      // 가족 공간 & 멤버 모달
-      function openMemberModal() {
-        document.getElementById('room-code-input').value = currentRoomCode;
-        renderMemberModalList();
-        document.getElementById('member-modal').classList.remove('hidden');
-      }
-
-      function closeMemberModal() {
-        document.getElementById('member-modal').classList.add('hidden');
-      }
-
-      function renderMemberModalList() {
-        const listEl = document.getElementById('member-modal-list');
-        listEl.innerHTML = state.members.map((m) => {
-          const isCurrent = m.id === state.activeMemberId;
-          const canDelete = state.members.length > 1;
-          return `
-            <div class="flex items-center justify-between gap-2 p-2.5 rounded-2xl border ${
-              isCurrent ? 'bg-brand-50/70 border-brand-200' : 'bg-stone-50 border-stone-100'
+            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border ${
+              isCurrent ? 'border-brand-500 bg-brand-50/50' : 'border-slate-200 bg-white'
             }">
               <button
                 type="button"
-                data-select-member="${m.id}"
-                class="select-member-btn flex items-center gap-2.5 flex-1 text-left cursor-pointer"
+                data-action="select-member"
+                data-member-id="${escapeHTML(m.id)}"
+                class="flex items-center gap-2.5 flex-1 text-left min-w-0"
               >
-                <span class="w-9 h-9 rounded-full bg-white flex items-center justify-center text-lg shadow-2xs">${m.avatar}</span>
-                <div>
-                  <div class="flex items-center gap-1.5">
-                    <span class="text-sm font-bold text-stone-900">${escapeHTML(m.name)}</span>
-                    ${isCurrent ? '<span class="text-[10px] font-bold bg-brand-600 text-white px-2 py-0.5 rounded-full">선택됨</span>' : ''}
-                  </div>
-                  <p class="text-[11px] text-stone-400">${escapeHTML(m.role || '가족 구성원')}</p>
+                <span class="w-7 h-7 rounded-full ${escapeHTML(m.color)} text-white inline-flex items-center justify-center text-xs font-bold shrink-0">
+                  ${escapeHTML(m.name.slice(0, 1))}
+                </span>
+                <div class="min-w-0">
+                  <p class="text-xs font-bold text-slate-900 truncate">${escapeHTML(m.name)}</p>
+                  <p class="text-[11px] text-slate-500 truncate">${escapeHTML(m.role || '가족 멤버')}</p>
                 </div>
               </button>
-              ${
-                canDelete
-                  ? `<button type="button" data-delete-member="${m.id}" class="delete-member-btn text-[11px] text-stone-400 hover:text-rose-600 px-2 py-1 rounded-lg hover:bg-rose-50 cursor-pointer">삭제</button>`
-                  : ''
-              }
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${isCurrent ? `<span class="text-[11px] font-bold text-brand-600 px-2 py-0.5">선택됨</span>` : ''}
+                ${
+                  canDelete
+                    ? `<button type="button" data-action="delete-member" data-member-id="${escapeHTML(
+                        m.id
+                      )}" class="text-xs text-slate-400 hover:text-rose-600 px-1.5 py-1">삭제</button>`
+                    : ''
+                }
+              </div>
             </div>
           `;
-        }).join('');
+        })
+        .join('');
+
+      return `
+        <div class="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-2xs flex items-end sm:items-center justify-center p-3">
+          <div class="w-full max-w-[440px] bg-white rounded-3xl p-5 shadow-xl space-y-4 max-h-[88dvh] overflow-y-auto">
+            <div class="flex items-center justify-between">
+              <h2 class="text-base font-bold text-slate-900">가족 멤버 전환 및 공유 방</h2>
+              <button
+                type="button"
+                data-action="close-member-modal"
+                class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form data-form="change-room" class="bg-slate-50 rounded-2xl p-3 space-y-2 border border-slate-200/70">
+              <label class="block text-xs font-bold text-slate-700">가족 공간 코드(방 코드)</label>
+              <div class="flex items-center gap-2">
+                <input
+                  type="text"
+                  name="roomCodeInput"
+                  value="${escapeHTML(appState.roomInputDraft)}"
+                  placeholder="예: FAMILY-HOME"
+                  class="flex-1 text-xs bg-white border border-slate-200 rounded-xl px-3 py-2 uppercase outline-none focus:border-brand-500"
+                />
+                <button
+                  type="submit"
+                  class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shrink-0"
+                >
+                  전환
+                </button>
+              </div>
+              <p class="text-[11px] text-slate-500">같은 방 코드를 사용하면 별도 저장 공간으로 구분해 관리할 수 있습니다.</p>
+            </form>
+
+            <div class="space-y-2">
+              <p class="text-xs font-bold text-slate-700">현재 기록할 멤버 선택</p>
+              <div class="space-y-2">${memberRows}</div>
+            </div>
+
+            <form data-form="add-member" class="pt-2 border-t border-slate-100 space-y-2">
+              <p class="text-xs font-bold text-slate-700">새 가족 구성원 추가</p>
+              <div class="flex items-center gap-2">
+                <input
+                  type="text"
+                  name="newMemberName"
+                  value="${escapeHTML(appState.newMemberName)}"
+                  placeholder="이름 (예: 할머니)"
+                  class="flex-1 text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 outline-none focus:border-brand-500"
+                />
+                <button
+                  type="submit"
+                  class="px-3.5 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold shrink-0"
+                >
+                  추가
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderToast() {
+      if (!appState.toastMessage) return '';
+      return `
+        <div class="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-900 text-white text-xs font-semibold shadow-lg">
+          ${escapeHTML(appState.toastMessage)}
+        </div>
+      `;
+    }
+
+    function render() {
+      const root = document.getElementById('app');
+      if (!root) return;
+
+      let tabBody = '';
+      if (appState.activeTab === 'log') tabBody = renderLogTab();
+      else if (appState.activeTab === 'budget') tabBody = renderBudgetTab();
+      else tabBody = renderReportTab();
+
+      root.innerHTML = `
+        ${renderHeader()}
+        <main class="flex-1">${tabBody}</main>
+        ${renderBottomNav()}
+        ${renderMemberModal()}
+        ${renderToast()}
+      `;
+    }
+
+    document.addEventListener('click', (e) => {
+      const actionEl = e.target.closest('[data-action]');
+      if (!actionEl) return;
+
+      const action = actionEl.getAttribute('data-action');
+
+      if (action === 'switch-tab') {
+        appState.activeTab = actionEl.getAttribute('data-tab') || 'log';
+        render();
+      } else if (action === 'open-member-modal') {
+        appState.roomInputDraft = appState.roomCode;
+        appState.memberModalOpen = true;
+        render();
+      } else if (action === 'close-member-modal') {
+        appState.memberModalOpen = false;
+        render();
+      } else if (action === 'select-member') {
+        const memberId = actionEl.getAttribute('data-member-id');
+        if (memberId) {
+          appState.currentMemberId = memberId;
+          appState.memberModalOpen = false;
+          const m = getMemberById(memberId);
+          showToast(`${m.name}님으로 전환되었습니다.`);
+        }
+      } else if (action === 'delete-member') {
+        const memberId = actionEl.getAttribute('data-member-id');
+        if (appState.data.members.length <= 1) return;
+        appState.data.members = appState.data.members.filter((m) => m.id !== memberId);
+        saveAndSync();
+        showToast('가족 멤버가 삭제되었습니다.');
+      } else if (action === 'select-mood') {
+        appState.logMood = actionEl.getAttribute('data-mood') || 'happy';
+        render();
+      } else if (action === 'delete-log') {
+        const logId = actionEl.getAttribute('data-id');
+        appState.data.logs = appState.data.logs.filter((l) => l.id !== logId);
+        saveAndSync();
+        showToast('하루로그가 삭제되었습니다.');
+      } else if (action === 'reset-log-filters') {
+        appState.logDateFilter = '';
+        appState.logMemberFilter = 'all';
+        render();
+      } else if (action === 'set-tx-type') {
+        const nextType = actionEl.getAttribute('data-tx-type') || 'expense';
+        appState.txType = nextType;
+        appState.txCategory = nextType === 'income' ? INCOME_CATEGORIES[0].id : EXPENSE_CATEGORIES[0].id;
+        render();
+      } else if (action === 'delete-tx') {
+        const txId = actionEl.getAttribute('data-id');
+        appState.data.transactions = appState.data.transactions.filter((t) => t.id !== txId);
+        saveAndSync();
+        showToast('거래 내역이 삭제되었습니다.');
+      } else if (action === 'set-tx-filter') {
+        appState.txFilterType = actionEl.getAttribute('data-filter-type') || 'all';
+        render();
+      } else if (action === 'export-json') {
+        const payload = JSON.stringify(
+          {
+            app: 'harulog-smart-budget',
+            roomCode: appState.roomCode,
+            exportedAt: new Date().toISOString(),
+            data: appState.data,
+          },
+          null,
+          2
+        );
+        const blob = new Blob([payload], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `harulog-budget-${appState.roomCode.toLowerCase()}-${getTodayISO()}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('JSON 파일을 내보냈습니다.');
+      } else if (action === 'trigger-import-json') {
+        const fileInput = document.getElementById('jsonImportInput');
+        if (fileInput) fileInput.click();
+      } else if (action === 'restore-sample') {
+        appState.data = createSampleData();
+        appState.budgetDraft = String(appState.data.monthlyBudget);
+        saveAndSync();
+        showToast('샘플 데이터로 초기화했습니다.');
+      }
+    });
+
+    document.addEventListener('change', (e) => {
+      const filterEl = e.target.closest('[data-filter]');
+      if (filterEl) {
+        const fType = filterEl.getAttribute('data-filter');
+        if (fType === 'log-date') {
+          appState.logDateFilter = filterEl.value;
+          render();
+        } else if (fType === 'log-member') {
+          appState.logMemberFilter = filterEl.value;
+          render();
+        }
+        return;
       }
 
-      // 이벤트 바인딩
-      function bindEvents() {
-        document.querySelectorAll('.nav-tab-btn').forEach((btn) => {
-          btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-        });
-
-        document.getElementById('toast-close-btn').addEventListener('click', () => {
-          document.getElementById('toast-banner').classList.add('hidden');
-        });
-
-        document.getElementById('open-member-modal-btn').addEventListener('click', openMemberModal);
-        document.getElementById('close-member-modal-btn').addEventListener('click', closeMemberModal);
-        document.getElementById('member-modal').addEventListener('click', (e) => {
-          if (e.target.id === 'member-modal') closeMemberModal();
-        });
-
-        // 방 코드 전환
-        document.getElementById('apply-room-code-btn').addEventListener('click', () => {
-          const inputEl = document.getElementById('room-code-input');
-          const nextRoom = sanitizeRoomCode(inputEl.value);
-          currentRoomCode = nextRoom;
-          setSavedRoomCode(nextRoom);
-          state = loadRoomState(nextRoom);
-          document.getElementById('log-filter-date').value = state.logDateFilter || '';
-          renderMemberModalList();
-          renderActiveTab();
-          showToast(`"${nextRoom}" 가족 공간으로 전환했습니다.`);
-        });
-
-        // 멤버 선택 및 삭제
-        document.getElementById('member-modal-list').addEventListener('click', (e) => {
-          const selectBtn = e.target.closest('.select-member-btn');
-          if (selectBtn) {
-            state.activeMemberId = selectBtn.dataset.selectMember;
-            saveRoomState();
-            const chosen = getMemberById(state.activeMemberId);
-            closeMemberModal();
-            renderActiveTab();
-            showToast(`${chosen.avatar} ${chosen.name}(으)로 전환되었습니다.`);
-            return;
-          }
-
-          const delBtn = e.target.closest('.delete-member-btn');
-          if (delBtn) {
-            if (state.members.length <= 1) {
-              showToast('최소 1명의 가족 구성원은 있어야 해요.');
+      if (e.target && e.target.id === 'jsonImportInput') {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result || '{}'));
+            const incoming = parsed.data || parsed;
+            if (!Array.isArray(incoming.members) || incoming.members.length === 0) {
+              showToast('유효한 가족 데이터가 아닙니다.');
               return;
             }
-            const targetId = delBtn.dataset.deleteMember;
-            state.members = state.members.filter((m) => m.id !== targetId);
-            if (state.activeMemberId === targetId) state.activeMemberId = state.members[0].id;
-            if (state.logMemberFilter === targetId) state.logMemberFilter = 'all';
-            saveRoomState();
-            renderMemberModalList();
-            renderActiveTab();
-            showToast('가족 구성원이 삭제되었습니다.');
-          }
-        });
-
-        // 새 멤버 추가
-        document.getElementById('add-member-btn').addEventListener('click', () => {
-          const avatarEl = document.getElementById('new-member-avatar');
-          const nameEl = document.getElementById('new-member-name');
-          const name = nameEl.value.trim();
-          if (!name) {
-            showToast('구성원 이름을 입력해주세요.');
-            nameEl.focus();
-            return;
-          }
-          const newMember = {
-            id: 'member-' + Date.now(),
-            name,
-            avatar: avatarEl.value,
-            role: '가족 구성원',
-          };
-          state.members.push(newMember);
-          state.activeMemberId = newMember.id;
-          nameEl.value = '';
-          saveRoomState();
-          renderMemberModalList();
-          renderActiveTab();
-          showToast(`${newMember.avatar} ${newMember.name}님이 추가되었습니다!`);
-        });
-
-        // 하루로그 기분 선택
-        document.getElementById('mood-selector').addEventListener('click', (e) => {
-          const btn = e.target.closest('.mood-option-btn');
-          if (!btn) return;
-          state.selectedMood = btn.dataset.mood;
-          saveRoomState();
-          renderHarulogTab();
-        });
-
-        // 하루로그 멤버 필터
-        document.getElementById('log-member-filter').addEventListener('click', (e) => {
-          const btn = e.target.closest('.log-filter-btn');
-          if (!btn) return;
-          state.logMemberFilter = btn.dataset.logFilter;
-          saveRoomState();
-          renderHarulogTab();
-        });
-
-        // 하루로그 날짜 필터
-        document.getElementById('log-filter-date').addEventListener('change', (e) => {
-          state.logDateFilter = e.target.value || '';
-          saveRoomState();
-          renderHarulogTab();
-        });
-
-        document.getElementById('clear-log-date-btn').addEventListener('click', () => {
-          state.logDateFilter = '';
-          document.getElementById('log-filter-date').value = '';
-          saveRoomState();
-          renderHarulogTab();
-        });
-
-        // 하루로그 등록
-        document.getElementById('add-log-btn').addEventListener('click', () => {
-          const contentEl = document.getElementById('log-content-input');
-          const dateEl = document.getElementById('log-date-input');
-          const content = contentEl.value.trim();
-          const date = dateEl.value || getTodayISO();
-
-          if (!content) {
-            showToast('오늘의 한 줄 기록을 입력해주세요.');
-            contentEl.focus();
-            return;
-          }
-
-          const active = getActiveMember();
-          state.logs.unshift({
-            id: 'log-' + Date.now(),
-            memberId: active.id,
-            date,
-            mood: state.selectedMood || '행복',
-            content,
-            comments: [],
-          });
-          contentEl.value = '';
-          saveRoomState();
-          renderHarulogTab();
-          showToast(`${active.name}님의 하루로그가 등록되었어요!`);
-        });
-
-        // 하루로그 삭제 및 응원 댓글
-        document.getElementById('harulog-feed').addEventListener('click', (e) => {
-          const delBtn = e.target.closest('.delete-log-btn');
-          if (!delBtn) return;
-          const logId = delBtn.dataset.deleteLog;
-          state.logs = state.logs.filter((l) => l.id !== logId);
-          saveRoomState();
-          renderHarulogTab();
-          showToast('하루로그가 삭제되었습니다.');
-        });
-
-        document.getElementById('harulog-feed').addEventListener('submit', (e) => {
-          const form = e.target.closest('.comment-form');
-          if (!form) return;
-          e.preventDefault();
-          const logId = form.dataset.commentForm;
-          const input = form.querySelector('input[type="text"]');
-          const text = (input.value || '').trim();
-          if (!text) return;
-
-          const targetLog = state.logs.find((l) => l.id === logId);
-          if (!targetLog) return;
-
-          const now = new Date();
-          const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-          if (!Array.isArray(targetLog.comments)) targetLog.comments = [];
-          targetLog.comments.push({
-            id: 'c-' + Date.now(),
-            memberId: getActiveMember().id,
-            text,
-            time,
-          });
-          input.value = '';
-          saveRoomState();
-          renderHarulogTab();
-          showToast('가족 한마디가 등록되었어요!');
-        });
-
-        // 가계부 수입/지출 토글 및 등록
-        document.getElementById('tx-type-expense').addEventListener('click', () => setTxType('expense'));
-        document.getElementById('tx-type-income').addEventListener('click', () => setTxType('income'));
-
-        document.getElementById('add-tx-btn').addEventListener('click', () => {
-          const amountEl = document.getElementById('tx-amount-input');
-          const catEl = document.getElementById('tx-category-select');
-          const payEl = document.getElementById('tx-payment-select');
-          const dateEl = document.getElementById('tx-date-input');
-          const memoEl = document.getElementById('tx-memo-input');
-
-          const amount = Number(amountEl.value);
-          if (!amount || amount <= 0) {
-            showToast('올바른 금액을 입력해주세요.');
-            amountEl.focus();
-            return;
-          }
-
-          const active = getActiveMember();
-          state.transactions.unshift({
-            id: 'tx-' + Date.now(),
-            type: state.txType,
-            amount,
-            category: catEl.value,
-            payment: payEl.value,
-            date: dateEl.value || getTodayISO(),
-            memo: memoEl.value.trim() || catEl.value,
-            memberId: active.id,
-          });
-          amountEl.value = '';
-          memoEl.value = '';
-          saveRoomState();
-          renderBudgetTab();
-          showToast(state.txType === 'income' ? '수입 내역이 추가되었어요!' : '지출 내역이 추가되었어요!');
-        });
-
-        document.querySelectorAll('.tx-filter-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            state.txFilter = btn.dataset.txFilter;
-            saveRoomState();
-            renderBudgetTab();
-          });
-        });
-
-        document.getElementById('transactions-list').addEventListener('click', (e) => {
-          const delBtn = e.target.closest('.delete-tx-btn');
-          if (!delBtn) return;
-          const txId = delBtn.dataset.deleteTx;
-          state.transactions = state.transactions.filter((t) => t.id !== txId);
-          saveRoomState();
-          renderBudgetTab();
-          showToast('거래 내역이 삭제되었습니다.');
-        });
-
-        // 월 예산 모달
-        document.getElementById('edit-budget-limit-btn').addEventListener('click', () => {
-          document.getElementById('budget-limit-input').value = state.monthlyBudgetLimit || 1800000;
-          document.getElementById('budget-limit-modal').classList.remove('hidden');
-        });
-        document.getElementById('close-budget-modal-btn').addEventListener('click', () => {
-          document.getElementById('budget-limit-modal').classList.add('hidden');
-        });
-        document.getElementById('cancel-budget-limit-btn').addEventListener('click', () => {
-          document.getElementById('budget-limit-modal').classList.add('hidden');
-        });
-        document.getElementById('save-budget-limit-btn').addEventListener('click', () => {
-          const val = Number(document.getElementById('budget-limit-input').value);
-          if (!val || val < 1000) {
-            showToast('예산 금액을 1,000원 이상으로 입력해주세요.');
-            return;
-          }
-          state.monthlyBudgetLimit = val;
-          saveRoomState();
-          document.getElementById('budget-limit-modal').classList.add('hidden');
-          renderBudgetTab();
-          showToast('월 지출 예산이 저장되었습니다.');
-        });
-
-        // JSON 백업(내보내기)
-        document.getElementById('export-json-btn').addEventListener('click', () => {
-          try {
-            const payload = JSON.stringify(state, null, 2);
-            const blob = new Blob([payload], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `harulog-budget-${currentRoomCode}-${getTodayISO()}.json`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
-            showToast('JSON 백업 파일을 다운로드했습니다.');
+            appState.data = {
+              monthlyBudget: Number(incoming.monthlyBudget) > 0 ? Number(incoming.monthlyBudget) : 2800000,
+              members: incoming.members,
+              logs: Array.isArray(incoming.logs) ? incoming.logs : [],
+              transactions: Array.isArray(incoming.transactions) ? incoming.transactions : [],
+            };
+            appState.budgetDraft = String(appState.data.monthlyBudget);
+            saveAndSync();
+            showToast('JSON 데이터를 불러왔습니다.');
           } catch (err) {
-            console.error(err);
-            showToast('백업 파일 생성 중 오류가 발생했습니다.');
+            showToast('JSON 파일을 읽는 중 오류가 발생했습니다.');
           }
-        });
-
-        // JSON 복원(가져오기)
-        document.getElementById('import-json-input').addEventListener('change', (e) => {
-          const file = e.target.files && e.target.files[0];
-          if (!file) return;
-          const reader = new FileReader();
-          reader.onload = () => {
-            try {
-              const parsed = JSON.parse(String(reader.result || ''));
-              if (!parsed || !Array.isArray(parsed.members) || !Array.isArray(parsed.logs) || !Array.isArray(parsed.transactions)) {
-                showToast('올바른 하루로그 & 가계부 백업 파일이 아닙니다.');
-                return;
-              }
-              const fallback = createSampleData(currentRoomCode);
-              state = {
-                ...fallback,
-                ...parsed,
-                roomCode: currentRoomCode,
-              };
-              saveRoomState();
-              renderActiveTab();
-              showToast('백업 데이터를 성공적으로 불러왔습니다!');
-            } catch (err) {
-              console.error(err);
-              showToast('JSON 파일을 읽는 데 실패했습니다.');
-            } finally {
-              e.target.value = '';
-            }
-          };
-          reader.readAsText(file, 'utf-8');
-        });
-
-        // 샘플 데이터 초기화
-        document.getElementById('reset-sample-btn').addEventListener('click', () => {
-          state = createSampleData(currentRoomCode);
-          saveRoomState();
-          document.getElementById('log-filter-date').value = '';
-          renderActiveTab();
-          showToast('초기 가족 샘플 데이터로 초기화되었습니다.');
-        });
+        };
+        reader.readAsText(file);
       }
+    });
 
-      window.addEventListener('DOMContentLoaded', () => {
-        document.getElementById('log-date-input').value = getTodayISO();
-        document.getElementById('tx-date-input').value = getTodayISO();
-        populateCategorySelect();
-        bindEvents();
-        switchTab(state.activeTab || 'harulog');
-      });
-    })();
+    document.addEventListener('input', (e) => {
+      const commentInput = e.target.closest('[data-comment-input]');
+      if (commentInput) {
+        const logId = commentInput.getAttribute('data-comment-input');
+        appState.commentDrafts[logId] = commentInput.value;
+      }
+    });
+
+    document.addEventListener('submit', (e) => {
+      const formEl = e.target.closest('[data-form]');
+      if (!formEl) return;
+      e.preventDefault();
+
+      const formType = formEl.getAttribute('data-form');
+
+      if (formType === 'create-log') {
+        const textarea = formEl.querySelector('textarea[name="logContent"]');
+        const content = String(textarea?.value || '').trim();
+        if (!content) {
+          showToast('오늘의 기록 내용을 입력해 주세요.');
+          return;
+        }
+        const newLog = {
+          id: `log-${Date.now()}`,
+          memberId: appState.currentMemberId,
+          date: getTodayISO(),
+          mood: appState.logMood,
+          content,
+          comments: [],
+        };
+        appState.data.logs.unshift(newLog);
+        appState.logContent = '';
+        saveAndSync();
+        showToast('하루로그가 저장되었습니다.');
+      } else if (formType === 'add-comment') {
+        const logId = formEl.getAttribute('data-log-id');
+        const input = formEl.querySelector('input[type="text"]');
+        const text = String(input?.value || '').trim();
+        if (!text) return;
+        const targetLog = appState.data.logs.find((l) => l.id === logId);
+        if (targetLog) {
+          targetLog.comments = targetLog.comments || [];
+          targetLog.comments.push({
+            id: `c-${Date.now()}`,
+            memberId: appState.currentMemberId,
+            text,
+            createdAt: '방금',
+          });
+          delete appState.commentDrafts[logId];
+          saveAndSync();
+          showToast('응원 댓글을 남겼습니다.');
+        }
+      } else if (formType === 'create-tx') {
+        const amountVal = Number(formEl.querySelector('input[name="txAmount"]')?.value || 0);
+        const categoryVal = String(formEl.querySelector('select[name="txCategory"]')?.value || appState.txCategory);
+        const titleVal = String(formEl.querySelector('input[name="txTitle"]')?.value || '').trim();
+        const dateVal = String(formEl.querySelector('input[name="txDate"]')?.value || getTodayISO());
+
+        if (!amountVal || amountVal <= 0) {
+          showToast('올바른 금액을 입력해 주세요.');
+          return;
+        }
+        const defaultCatLabel = getCategoryInfo(appState.txType, categoryVal).label;
+        const newTx = {
+          id: `tx-${Date.now()}`,
+          type: appState.txType,
+          amount: amountVal,
+          category: categoryVal,
+          title: titleVal || defaultCatLabel,
+          memberId: appState.currentMemberId,
+          date: dateVal,
+        };
+        appState.data.transactions.unshift(newTx);
+        appState.txAmount = '';
+        appState.txTitle = '';
+        appState.txDate = getTodayISO();
+        saveAndSync();
+        showToast(`${appState.txType === 'income' ? '수입' : '지출'} 내역이 추가되었습니다.`);
+      } else if (formType === 'update-budget') {
+        const budgetVal = Number(formEl.querySelector('input[name="budgetInput"]')?.value || 0);
+        if (!budgetVal || budgetVal <= 0) {
+          showToast('0원보다 큰 예산을 입력해 주세요.');
+          return;
+        }
+        appState.data.monthlyBudget = budgetVal;
+        appState.budgetDraft = String(budgetVal);
+        saveAndSync();
+        showToast('월 지출 예산이 저장되었습니다.');
+      } else if (formType === 'change-room') {
+        const rawCode = formEl.querySelector('input[name="roomCodeInput"]')?.value || '';
+        const nextRoom = sanitizeRoomCode(rawCode);
+        appState.roomCode = nextRoom;
+        appState.roomInputDraft = nextRoom;
+        saveActiveRoomCode(nextRoom);
+        appState.data = loadRoomState(nextRoom);
+        appState.currentMemberId = appState.data.members[0]?.id || '';
+        appState.budgetDraft = String(appState.data.monthlyBudget);
+        appState.memberModalOpen = false;
+        render();
+        showToast(`${nextRoom} 방으로 전환했습니다.`);
+      } else if (formType === 'add-member') {
+        const nameInput = formEl.querySelector('input[name="newMemberName"]');
+        const nameVal = String(nameInput?.value || '').trim();
+        if (!nameVal) {
+          showToast('추가할 가족 이름을 입력해 주세요.');
+          return;
+        }
+        const colorIdx = appState.data.members.length % MEMBER_COLORS.length;
+        const newMember = {
+          id: `m-${Date.now()}`,
+          name: nameVal,
+          role: '가족 멤버',
+          color: MEMBER_COLORS[colorIdx],
+        };
+        appState.data.members.push(newMember);
+        appState.currentMemberId = newMember.id;
+        appState.newMemberName = '';
+        saveAndSync();
+        showToast(`${nameVal}님이 추가되었습니다.`);
+      }
+    });
+
+    initApp();
   </script>
 </body>
 </html>
